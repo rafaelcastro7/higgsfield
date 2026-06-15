@@ -1,0 +1,24 @@
+# Secrets — never commit
+reference/.secret.json
+**/.userdata/
+**/.userdata-*/
+
+# Node
+node_modules/
+dist/
+.vite/
+*.log
+
+# Captures can be large
+reference/shots/*.png
+reference/html/*.html
+
+# Server runtime data (DB + generated media — regenerated at startup)
+server/data/
+
+# Vercel
+.vercel/
+
+# Env
+.env
+.env.local

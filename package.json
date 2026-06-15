@@ -1,0 +1,14 @@
+{
+  "name": "higgsfield-clone",
+  "private": true,
+  "version": "0.1.0",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@vercel/node": "^5.8.17"
+  }
+}

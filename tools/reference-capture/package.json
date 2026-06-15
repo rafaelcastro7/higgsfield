@@ -1,0 +1,14 @@
+{
+  "name": "hf-reference-capture",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Playwright tool to log into Rafael's higgsfield.ai account and capture UI references for the clone.",
+  "scripts": {
+    "capture": "node capture.mjs",
+    "capture:only": "node capture.mjs --capture-only"
+  },
+  "dependencies": {
+    "playwright": "^1.49.0"
+  }
+}

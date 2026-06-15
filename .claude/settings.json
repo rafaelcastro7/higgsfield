@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(Write-Output \"=== Working dir contents ===\"; Get-ChildItem -Force \"e:\\\\Documents\\\\PROYECTOS\\\\higgsfield\" -ErrorAction SilentlyContinue | Select-Object Name,Length,Mode | Format-Table -AutoSize; Write-Output \"=== Node / npm ===\"; node -v; npm -v; Write-Output \"=== Listening ports of interest ===\"; $ports=@\\(11434,7777,11435,8188,7860,5433,6380,6335,3002,5555\\); foreach\\($p in $ports\\){ $c = Test-NetConnection -ComputerName localhost -Port $p -WarningAction SilentlyContinue -InformationLevel Quiet; Write-Output \\(\"port {0}: {1}\" -f $p, $\\(if\\($c\\){'OPEN'}else{'closed'}\\)\\) })",
+      "PowerShell(cd \"e:\\\\Documents\\\\PROYECTOS\\\\higgsfield\\\\server\"; npx tsc --noEmit 2>&1 | Select-Object -First 60; Write-Output \"EXIT: $LASTEXITCODE\")",
+      "PowerShell(cd \"e:\\\\Documents\\\\PROYECTOS\\\\higgsfield\\\\web\"; npx tsc --noEmit 2>&1 | Select-Object -First 80; Write-Output \"EXIT: $LASTEXITCODE\")"
+    ]
+  }
+}
