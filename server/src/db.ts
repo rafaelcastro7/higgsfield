@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { config } from './config.js';
 
 export type Plan = 'free' | 'basic' | 'pro' | 'ultimate';
-export type Kind = 'image' | 'video' | 'speak';
+export type Kind = 'image' | 'video' | 'speak' | 'music' | 'edit' | 'threed' | 'vision' | 'enhance';
 
 export interface User {
   id: string;
@@ -33,6 +33,7 @@ export interface Asset {
   likes: number;
   likedBy: string[];
   createdAt: number;
+  manifestUrl?: string; // /media/<id>.json — full workflow record (prompts, timing, events)
 }
 
 interface Schema {
@@ -40,10 +41,11 @@ interface Schema {
   assets: Asset[];
   tokens: Record<string, string>; // token -> userId
   seeded: boolean;
+  seedVersion: number;
 }
 
 const DB_PATH = resolve(config.dataDir, 'db.json');
-const empty: Schema = { users: [], assets: [], tokens: {}, seeded: false };
+const empty: Schema = { users: [], assets: [], tokens: {}, seeded: false, seedVersion: 0 };
 
 function load(): Schema {
   if (!existsSync(config.dataDir)) mkdirSync(config.dataDir, { recursive: true });
@@ -60,15 +62,25 @@ let state: Schema = load();
 let writeTimer: NodeJS.Timeout | null = null;
 
 function flush() {
-  const tmp = DB_PATH + '.tmp';
-  writeFileSync(tmp, JSON.stringify(state, null, 2));
-  renameSync(tmp, DB_PATH);
+  const payload = JSON.stringify(state, null, 2);
+  const tmp = `${DB_PATH}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    writeFileSync(tmp, payload);
+    renameSync(tmp, DB_PATH);
+  } catch {
+    // Windows can briefly lock files during test shutdown or antivirus scans.
+    // Falling back keeps persistence best-effort without crashing the server.
+    try { writeFileSync(DB_PATH, payload); } catch { /* read-only or locked fs */ }
+  }
 }
 
 /** Debounced persistence — coalesces bursts of writes. */
 function persist() {
   if (writeTimer) clearTimeout(writeTimer);
-  writeTimer = setTimeout(flush, 120);
+  writeTimer = setTimeout(() => {
+    writeTimer = null;
+    flush();
+  }, 120);
 }
 
 export const db = {

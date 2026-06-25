@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Share2 } from 'lucide-react';
 import { api, type Asset } from '@/lib/api';
 import { MediaTile, MasonryGrid } from '@/components/MediaTile';
+import { MediaLightbox } from '@/components/MediaLightbox';
 import { Button } from '@/components/ui/Button';
 import { Pill, Skeleton, Spinner } from '@/components/ui/primitives';
 import { useAuth } from '@/store/auth';
@@ -10,7 +11,7 @@ import { useAuth } from '@/store/auth';
 /** Stacked thumbnail strip used in the community hero */
 const HERO_PLACEHOLDERS = ['#6e56cf', '#3b82f6', '#10b981', '#f59e0b', '#ef4444'];
 
-function CommunityHero({ onShare }: { onShare: () => void }) {
+function CommunityHero({ onShare, totalItems }: { onShare: () => void; totalItems: number }) {
   return (
     <div className="mb-10 flex flex-col items-center gap-5 py-10 text-center">
       {/* stacked preview tiles */}
@@ -34,8 +35,13 @@ function CommunityHero({ onShare }: { onShare: () => void }) {
           Created by the community
         </h1>
         <p className="text-2xl font-extrabold uppercase tracking-tight text-brand-glow sm:text-3xl">
-          Powered by Soul
+          Open Source · Multimodal
         </p>
+        {totalItems > 0 && (
+          <p className="text-sm text-zinc-500">
+            <span className="tabular-nums text-zinc-300 font-semibold">{totalItems.toLocaleString()}</span> generations
+          </p>
+        )}
       </div>
 
       <Button variant="gradient" onClick={onShare}>
@@ -45,19 +51,24 @@ function CommunityHero({ onShare }: { onShare: () => void }) {
   );
 }
 
-type Filter = 'all' | 'image' | 'video';
+type Filter = 'all' | 'image' | 'video' | 'audio' | 'threed' | 'vision';
 
 const FILTERS: { id: Filter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'image', label: 'Images' },
-  { id: 'video', label: 'Videos' },
+  { id: 'all',    label: 'All'    },
+  { id: 'image',  label: 'Images' },
+  { id: 'video',  label: 'Video'  },
+  { id: 'audio',  label: 'Audio'  },
+  { id: 'threed', label: '3D'     },
+  { id: 'vision', label: 'Vision' },
 ];
 
 function matchesFilter(a: Asset, f: Filter): boolean {
-  if (f === 'all') return true;
-  if (f === 'image') return a.kind === 'image';
-  // 'video' bucket also includes speak (talking-avatar clips)
-  return a.kind === 'video' || a.kind === 'speak';
+  if (f === 'all')    return true;
+  if (f === 'image')  return a.kind === 'image' || a.kind === 'edit';
+  if (f === 'video')  return a.kind === 'video' || a.kind === 'speak';
+  if (f === 'audio')  return a.kind === 'music';
+  if (f === 'threed') return a.kind === 'threed';
+  return a.kind === 'vision';
 }
 
 export default function Explore() {
@@ -66,10 +77,19 @@ export default function Explore() {
   const [next, setNext] = useState<number | null>(0);
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
+  const [lightbox, setLightbox] = useState<Asset | null>(null);
 
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   // guard against concurrent loads triggered by the observer
   const loadingRef = useRef(false);
+  // guard against setState after unmount. Must reset to true on (re)mount —
+  // React StrictMode mounts→unmounts→remounts in dev, and a cleanup-only reset
+  // would leave it false on the second mount, blocking all state updates.
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   const loadMore = useCallback(async () => {
     if (loadingRef.current) return;
@@ -79,14 +99,15 @@ export default function Explore() {
     setLoading(true);
     try {
       const res = await api.community(cursor);
+      if (!mountedRef.current) return;
       setItems((prev) => [...prev, ...res.items]);
       setNext(res.next);
     } catch {
       // backend may be down — stop paginating, degrade gracefully
-      setNext(null);
+      if (mountedRef.current) setNext(null);
     } finally {
       loadingRef.current = false;
-      setLoading(false);
+      if (mountedRef.current) setLoading(false);
     }
   }, [next]);
 
@@ -109,6 +130,24 @@ export default function Explore() {
     io.observe(el);
     return () => io.disconnect();
   }, [loadMore, next]);
+
+  const handleDelete = useCallback(async (asset: Asset) => {
+    if (!window.confirm('Delete this generation permanently? This cannot be undone.')) return;
+    let originalIndex = -1;
+    setItems((items) => {
+      originalIndex = items.findIndex((it) => it.id === asset.id);
+      return items.filter((it) => it.id !== asset.id);
+    });
+    try {
+      await api.deleteAsset(asset.id);
+    } catch {
+      setItems((items) => {
+        const copy = items.slice();
+        copy.splice(originalIndex < 0 ? copy.length : Math.min(originalIndex, copy.length), 0, asset);
+        return copy;
+      });
+    }
+  }, []);
 
   const handleLike = useCallback(async (asset: Asset) => {
     // optimistic toggle
@@ -143,7 +182,7 @@ export default function Explore() {
 
   return (
     <div className="container-hf py-8 sm:py-12">
-      <CommunityHero onShare={() => window.location.assign('/create')} />
+      <CommunityHero onShare={() => window.location.assign('/create')} totalItems={items.length} />
 
       <div className="mb-6 flex items-center justify-between gap-4">
         <div className="flex gap-2">
@@ -169,7 +208,8 @@ export default function Explore() {
       ) : (
         <MasonryGrid>
           {visible.map((a) => (
-            <MediaTile key={a.id} asset={a} onLike={handleLike} />
+            <MediaTile key={a.id} asset={a} onLike={handleLike} onOpen={setLightbox}
+              onDelete={user && a.ownerId === user.id ? handleDelete : undefined} />
           ))}
         </MasonryGrid>
       )}
@@ -181,6 +221,8 @@ export default function Explore() {
           <Spinner />
         </div>
       )}
+
+      <MediaLightbox asset={lightbox} onClose={() => setLightbox(null)} />
     </div>
   );
 }

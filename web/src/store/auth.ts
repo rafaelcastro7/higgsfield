@@ -22,15 +22,30 @@ export const useAuth = create<AuthState>((set, get) => ({
 
   init: async () => {
     if (!getToken()) {
-      set({ ready: true });
+      // Auto guest-login so the app works without registration
+      try {
+        const { token, user } = await api.guest();
+        setToken(token);
+        set({ user, ready: true });
+      } catch {
+        set({ ready: true });
+      }
       return;
     }
     try {
       const { user } = await api.me();
       set({ user, ready: true });
     } catch {
+      // Token stale (BFF restarted) — fall through to guest login so the app
+      // keeps working locally without requiring the user to do anything.
       setToken(null);
-      set({ user: null, ready: true });
+      try {
+        const { token, user } = await api.guest();
+        setToken(token);
+        set({ user, ready: true });
+      } catch {
+        set({ user: null, ready: true });
+      }
     }
   },
 

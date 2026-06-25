@@ -2,7 +2,6 @@
 // On Vercel: GEN_ENGINE=placeholder, DB persists in /tmp within a function instance,
 // all media returned as inline data URLs (no shared filesystem between instances).
 // Local dev: use server/ directly (npm run dev in server/).
-import type { VercelRequest, VercelResponse } from '@vercel/node';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import cors from 'cors';
 import { randomUUID, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
@@ -13,24 +12,59 @@ import { resolve } from 'node:path';
 const IS_VERCEL = !!process.env.VERCEL;
 const DATA_DIR  = IS_VERCEL ? '/tmp/higgsfield' : resolve(process.cwd(), 'server', 'data');
 const DB_PATH   = resolve(DATA_DIR, 'db.json');
-const COSTS     = { image: 1, video: 8, speak: 5 } as const;
+const COSTS     = { image: 1, video: 8, speak: 3, music: 3, edit: 2, threed: 10, vision: 1 } as const;
 const STARTING_CREDITS = 50;
 
 /* ─── PLACEHOLDER SVG ────────────────────────────────────────────────────── */
 function placeholderSvg(seed: string, w: number, h: number, label: string): string {
   let s = 0;
   for (let i = 0; i < seed.length; i++) s = (s * 31 + seed.charCodeAt(i)) >>> 0;
-  const h1 = s % 360;
-  const h2 = (h1 + 60 + (s % 120)) % 360;
+  const rng = (n: number) => { s = (s * 1664525 + 1013904223) >>> 0; return s % n; };
+
+  const hue1 = rng(360);
+  const hue2 = (hue1 + 60 + rng(80)) % 360;
+  const hue3 = (hue1 + 180 + rng(40)) % 360;
+  const cx   = Math.round(w * (0.25 + rng(50) / 100));
+  const cy   = Math.round(h * (0.15 + rng(40) / 100));
+  const freq = (0.6 + rng(8) / 10).toFixed(2);
+  const oct  = 3 + rng(3);
+
+  const shapes: string[] = [];
+  const nShapes = 2 + rng(3);
+  for (let i = 0; i < nShapes; i++) {
+    const sx  = rng(w);
+    const sy  = rng(h);
+    const r   = Math.round(w * (0.2 + rng(30) / 100));
+    const oph = (hue1 + i * 97) % 360;
+    const op  = (20 + rng(25)) / 100;
+    shapes.push(`<circle cx="${sx}" cy="${sy}" r="${r}" fill="hsl(${oph},70%,60%)" fill-opacity="${op}"/>`);
+  }
+
+  const fs  = Math.round(w / 30);
+  const lw  = Math.min(label.length * fs * 0.55, w - 32);
   const esc = (t: string) => t.replace(/[<&>]/g, (c: string) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c] ?? c));
+
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
-  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="hsl(${h1},60%,38%)"/>
-    <stop offset="1" stop-color="hsl(${h2},55%,18%)"/>
-  </linearGradient></defs>
-  <rect width="${w}" height="${h}" fill="url(#g)"/>
-  <text x="50%" y="92%" fill="rgba(255,255,255,.55)" font-family="sans-serif" font-size="${Math.round(w / 28)}"
-    text-anchor="middle">${esc(label.slice(0, 42))}</text>
+  <defs>
+    <radialGradient id="bg" cx="${cx}" cy="${cy}" r="${Math.round(Math.max(w,h)*0.85)}" gradientUnits="userSpaceOnUse">
+      <stop offset="0%"   stop-color="hsl(${hue1},60%,36%)"/>
+      <stop offset="55%"  stop-color="hsl(${hue2},55%,22%)"/>
+      <stop offset="100%" stop-color="hsl(${hue3},50%,10%)"/>
+    </radialGradient>
+    <filter id="noise" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="${freq}" numOctaves="${oct}" stitchTiles="stitch" result="t"/>
+      <feColorMatrix type="saturate" values="0" in="t" result="grey"/>
+      <feBlend in="SourceGraphic" in2="grey" mode="overlay" result="blend"/>
+      <feComposite in="blend" in2="SourceGraphic" operator="in"/>
+    </filter>
+  </defs>
+  <rect width="${w}" height="${h}" fill="url(#bg)"/>
+  ${shapes.join('\n  ')}
+  <rect width="${w}" height="${h}" fill="transparent" filter="url(#noise)" opacity="0.12"/>
+  <rect x="${Math.round((w - lw) / 2 - 10)}" y="${h - fs * 2.6}" width="${Math.round(lw + 20)}" height="${fs * 1.7}" rx="${fs * 0.45}"
+    fill="rgba(0,0,0,.45)"/>
+  <text x="50%" y="${h - fs * 1.2}" fill="rgba(255,255,255,.88)" font-family="system-ui,sans-serif" font-size="${fs}"
+    font-weight="500" text-anchor="middle">${esc(label.slice(0, 38))}</text>
 </svg>`;
 }
 
@@ -38,13 +72,78 @@ function svgDataUrl(svg: string): string {
   return `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
 }
 
+function placeholderWaveform(seed: string, w: number, h: number, label: string): string {
+  let s = 0;
+  for (let i = 0; i < seed.length; i++) s = (s * 31 + seed.charCodeAt(i)) >>> 0;
+  const rng = (n: number) => { s = (s * 1664525 + 1013904223) >>> 0; return s % n; };
+  const hue1 = rng(360), hue2 = (hue1 + 120) % 360;
+  const fs = Math.round(w / 30), centerY = h * 0.5, maxBarH = h * 0.38, nBars = Math.floor(w / 7);
+  const barW = Math.max(2, (w / nBars) - 2);
+  const esc = (t: string) => t.replace(/[<&>]/g, (c: string) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c] ?? c));
+  const bars = Array.from({ length: nBars }, (_, i) => {
+    const barH = maxBarH * (0.1 + rng(100) / 100 * 0.9), x = (i / nBars) * w, op = (40 + rng(60)) / 100;
+    return `<rect x="${x.toFixed(1)}" y="${(centerY - barH / 2).toFixed(1)}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}" rx="2" fill="hsl(${hue1},70%,60%)" opacity="${op.toFixed(2)}"/>`;
+  });
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+  <defs><linearGradient id="wbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="hsl(${hue2},40%,12%)"/><stop offset="100%" stop-color="hsl(${hue1},35%,7%)"/></linearGradient></defs>
+  <rect width="${w}" height="${h}" fill="url(#wbg)"/>
+  ${bars.join('\n  ')}
+  <line x1="0" y1="${centerY}" x2="${w}" y2="${centerY}" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+  <text x="50%" y="${h - fs * 1.2}" fill="rgba(255,255,255,.85)" font-family="system-ui,sans-serif" font-size="${fs}" font-weight="500" text-anchor="middle">${esc(label.slice(0, 38))}</text>
+</svg>`;
+}
+
+function placeholder3D(seed: string, w: number, h: number, label: string): string {
+  let s = 0;
+  for (let i = 0; i < seed.length; i++) s = (s * 31 + seed.charCodeAt(i)) >>> 0;
+  const rng = (n: number) => { s = (s * 1664525 + 1013904223) >>> 0; return s % n; };
+  const hue = rng(360), fs = Math.round(w / 30);
+  const esc = (t: string) => t.replace(/[<&>]/g, (c: string) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c] ?? c));
+  const cx = w / 2, cy = h * 0.44, sz = Math.min(w, h) * 0.3;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+  <rect width="${w}" height="${h}" fill="hsl(${hue},25%,8%)"/>
+  <g stroke="hsl(${hue},70%,55%)" stroke-width="1.5">
+    <polygon points="${cx},${cy - sz * 0.5} ${cx + sz * 0.7},${cy - sz * 0.15} ${cx},${cy + sz * 0.2} ${cx - sz * 0.7},${cy - sz * 0.15}" fill="hsl(${hue},40%,20%)" fill-opacity="0.45"/>
+    <polygon points="${cx + sz * 0.7},${cy - sz * 0.15} ${cx + sz * 0.7},${cy + sz * 0.5} ${cx},${cy + sz * 0.85} ${cx},${cy + sz * 0.2}" fill="hsl(${hue},35%,15%)" fill-opacity="0.5"/>
+    <polygon points="${cx - sz * 0.7},${cy - sz * 0.15} ${cx - sz * 0.7},${cy + sz * 0.5} ${cx},${cy + sz * 0.85} ${cx},${cy + sz * 0.2}" fill="hsl(${hue},30%,12%)" fill-opacity="0.5"/>
+  </g>
+  <text x="50%" y="${h - fs * 1.2}" fill="rgba(255,255,255,.85)" font-family="system-ui,sans-serif" font-size="${fs}" font-weight="500" text-anchor="middle">${esc(label.slice(0, 38))}</text>
+</svg>`;
+}
+
+function placeholderVision(seed: string, w: number, h: number): string {
+  let s = 0;
+  for (let i = 0; i < seed.length; i++) s = (s * 31 + seed.charCodeAt(i)) >>> 0;
+  const rng = (n: number) => { s = (s * 1664525 + 1013904223) >>> 0; return s % n; };
+  const hue = rng(360), fs = Math.round(w / 32), lh = fs * 1.7;
+  const scenes = ['Indoor scene', 'Outdoor scene', 'Portrait', 'Landscape', 'Abstract'];
+  const moods = ['Energetic', 'Calm', 'Dramatic', 'Joyful', 'Mysterious'];
+  const colors = ['Blue', 'Red', 'Warm orange', 'Teal', 'Deep purple'];
+  const lines = [
+    { t: 'Vision Analysis', b: true }, { t: '─'.repeat(28), b: false },
+    { t: `Scene: ${scenes[rng(scenes.length)]}`, b: false },
+    { t: `Objects: ${3 + rng(9)}`, b: false }, { t: `Mood: ${moods[rng(moods.length)]}`, b: false },
+    { t: `Color: ${colors[rng(colors.length)]}`, b: false }, { t: '', b: false },
+    { t: `Confidence: ${75 + rng(24)}%`, b: false },
+  ];
+  const startY = (h - lines.length * lh) / 2;
+  const els = lines.map((l, i) =>
+    `<text x="${w * 0.07}" y="${startY + i * lh + lh}" fill="rgba(255,255,255,${l.b ? 0.9 : 0.65})" font-family="monospace,system-ui" font-size="${l.b ? fs * 1.05 : fs * 0.88}" font-weight="${l.b ? 600 : 400}">${l.t}</text>`
+  );
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+  <rect width="${w}" height="${h}" fill="hsl(${hue},20%,7%)"/>
+  <rect width="${w}" height="${fs * 2.8}" fill="hsl(${hue},50%,20%)" fill-opacity="0.5"/>
+  ${els.join('\n  ')}
+</svg>`;
+}
+
 /* ─── DB ─────────────────────────────────────────────────────────────────── */
 type Plan = 'free' | 'basic' | 'pro' | 'ultimate';
-type Kind = 'image' | 'video' | 'speak';
+type Kind = 'image' | 'video' | 'speak' | 'music' | 'edit' | 'threed' | 'vision';
 
 interface User { id: string; email: string; name: string; passwordHash: string; credits: number; plan: Plan; avatarHue: number; createdAt: number; }
 interface Asset { id: string; ownerId: string; ownerName: string; kind: Kind; prompt: string; model: string; preset?: string; url: string; poster?: string; width: number; height: number; likes: number; likedBy: string[]; createdAt: number; }
-interface Schema { users: User[]; assets: Asset[]; tokens: Record<string, string>; seeded: boolean; }
+interface Schema { users: User[]; assets: Asset[]; tokens: Record<string, string>; seeded: boolean; seedVersion?: number; }
 
 const EMPTY: Schema = { users: [], assets: [], tokens: {}, seeded: false };
 
@@ -59,17 +158,21 @@ let dbState: Schema = loadDb();
 let writeTimer: ReturnType<typeof setTimeout> | null = null;
 
 function flushDb() {
+  const payload = JSON.stringify(dbState, null, 2);
   try {
-    const tmp = DB_PATH + '.tmp';
-    writeFileSync(tmp, JSON.stringify(dbState, null, 2));
+    const tmp = `${DB_PATH}.${process.pid}.${Date.now()}.tmp`;
+    writeFileSync(tmp, payload);
     renameSync(tmp, DB_PATH);
   } catch {
-    try { writeFileSync(DB_PATH, JSON.stringify(dbState, null, 2)); } catch { /* read-only fs */ }
+    try { writeFileSync(DB_PATH, payload); } catch { /* read-only fs */ }
   }
 }
 function persistDb() {
   if (writeTimer) clearTimeout(writeTimer);
-  writeTimer = setTimeout(flushDb, 120);
+  writeTimer = setTimeout(() => {
+    writeTimer = null;
+    flushDb();
+  }, 120);
 }
 
 const db = {
@@ -113,35 +216,55 @@ function publicUser(u: User) {
 
 /* ─── SEED ───────────────────────────────────────────────────────────────── */
 const DEMO_PROMPTS: { prompt: string; kind: Kind; model: string }[] = [
-  { prompt: 'fashion editorial portrait, tokyo street at night, neon reflections', kind: 'image', model: 'Soul 2.0' },
-  { prompt: 'overexposed 35mm film selfie, golden hour, candid', kind: 'image', model: 'Soul' },
-  { prompt: 'cinematic still, lone figure in a foggy harbor, anamorphic', kind: 'video', model: 'Seedance 2.0' },
-  { prompt: 'macro beauty shot, glossy skin, studio softbox', kind: 'image', model: 'Soul Cinema' },
-  { prompt: 'astronaut walking across a neon desert, dolly in', kind: 'video', model: 'Sora 2' },
-  { prompt: 'y2k flash photography, early 2000s digicam aesthetic', kind: 'image', model: 'Soul' },
-  { prompt: 'dragon emerges behind subject, fire breath, fantasy epic', kind: 'video', model: 'Kling 2.5 Turbo' },
-  { prompt: 'streetwear lookbook, urban backdrop, full body catalog lighting', kind: 'image', model: 'Soul 2.0' },
-  { prompt: 'film noir portrait, hard shadows, venetian blinds', kind: 'image', model: 'Soul Cinema' },
-  { prompt: 'drift racing sports car, tire smoke, neon night, motion blur', kind: 'video', model: 'Seedance 2.0' },
-  { prompt: 'vogue magazine cover, glossy, designer wardrobe', kind: 'image', model: 'Soul 2.0' },
-  { prompt: 'bullet time frozen action, camera arcs around subject', kind: 'video', model: 'Cinema Studio 3.5' },
-  { prompt: 'desert fashion editorial, harsh sun, flowing fabric', kind: 'image', model: 'Soul' },
-  { prompt: 'cyberpunk city, rain reflections, blade runner mood', kind: 'video', model: 'Veo 3' },
-  { prompt: 'pastel dream portrait, soft haze, ethereal gradients', kind: 'image', model: 'Seedream 4.0' },
-  { prompt: 'hero transform with energy aura, superhero power-up', kind: 'video', model: 'Kling 2.5 Turbo' },
-  { prompt: 'studio headshot, neutral grey backdrop, soft key light', kind: 'image', model: 'Soul 2.0' },
-  { prompt: 'aerial reveal lifting over a vast mountain range at dawn', kind: 'video', model: 'Sora 2' },
-  { prompt: 'analog 80s photograph, warm grain, vintage lens character', kind: 'image', model: 'Soul' },
-  { prompt: 'fpv drone flythrough of a glowing canyon, corkscrew motion', kind: 'video', model: 'Seedance 2.0' },
-  { prompt: 'hyperreal HDR product shot, ultra sharp, perfect lighting', kind: 'image', model: 'Recraft 4.1' },
-  { prompt: 'snorricam shot, subject fixed, world spins behind, dynamic', kind: 'video', model: 'Cinema Studio 3.5' },
-  { prompt: 'moody low-key portrait, deep shadows, atmospheric', kind: 'image', model: 'Soul Cinema' },
-  { prompt: 'walk away from a massive explosion, action hero, slow motion', kind: 'video', model: 'Sora 2' },
+  { prompt: 'fashion editorial portrait, tokyo street at night, neon reflections', kind: 'image', model: 'FLUX.1 dev' },
+  { prompt: 'overexposed 35mm film selfie, golden hour, candid moment', kind: 'image', model: 'FLUX.1 schnell' },
+  { prompt: 'cinematic still, lone figure in a foggy harbor, anamorphic', kind: 'video', model: 'Wan 2.2 T2V' },
+  { prompt: 'macro beauty shot, glossy skin, studio softbox, high detail', kind: 'image', model: 'FLUX.1 dev' },
+  { prompt: 'astronaut walking across a neon desert, slow dolly in', kind: 'video', model: 'HunyuanVideo' },
+  { prompt: 'y2k flash photography, early 2000s digicam aesthetic', kind: 'image', model: 'SDXL Lightning' },
+  { prompt: 'dragon emerges behind subject, fire breath, fantasy epic', kind: 'video', model: 'CogVideoX-5B' },
+  { prompt: 'streetwear lookbook, urban backdrop, full body catalog lighting', kind: 'image', model: 'FLUX.1 dev' },
+  { prompt: 'film noir portrait, hard shadows, venetian blinds', kind: 'image', model: 'SD 3.5 Large' },
+  { prompt: 'drift racing sports car, tire smoke, neon night, motion blur', kind: 'video', model: 'Wan 2.2 I2V' },
+  { prompt: 'vogue magazine cover, glossy, designer wardrobe, bold composition', kind: 'image', model: 'HunyuanImage 3.0' },
+  { prompt: 'bullet time frozen action, camera arcs around subject', kind: 'video', model: 'Wan 2.2 T2V' },
+  { prompt: 'desert fashion editorial, harsh sun, flowing fabric', kind: 'image', model: 'FLUX.1 dev' },
+  { prompt: 'cyberpunk city, rain reflections, blade runner mood', kind: 'video', model: 'LTX-Video 13B' },
+  { prompt: 'pastel dream portrait, soft haze, ethereal gradients', kind: 'image', model: 'FLUX.2 Klein' },
+  { prompt: 'hero transform with energy aura, superhero power-up sequence', kind: 'video', model: 'Wan 2.2 T2V' },
+  { prompt: 'studio headshot, neutral grey backdrop, soft key light', kind: 'image', model: 'FLUX.1 schnell' },
+  { prompt: 'aerial reveal lifting over a vast mountain range at dawn', kind: 'video', model: 'HunyuanVideo' },
+  { prompt: 'analog 80s photograph, warm grain, vintage lens character', kind: 'image', model: 'SD 3.5 Large' },
+  { prompt: 'fpv drone flythrough of a glowing canyon, corkscrew motion', kind: 'video', model: 'Wan 2.2 5B' },
+  { prompt: 'hyperreal HDR product shot, ultra sharp, perfect studio lighting', kind: 'image', model: 'HunyuanImage 3.0' },
+  { prompt: 'snorricam shot, subject fixed, world spins behind', kind: 'video', model: 'CogVideoX-5B' },
+  { prompt: 'moody low-key portrait, deep shadows, atmospheric bokeh', kind: 'image', model: 'FLUX.1 dev' },
+  { prompt: 'walk away from a massive explosion, action hero, slow motion', kind: 'video', model: 'Wan 2.2 T2V' },
+  // Music
+  { prompt: 'epic cinematic orchestral score, rising tension, Hans Zimmer style', kind: 'music', model: 'Stable Audio Open' },
+  { prompt: 'lo-fi hip hop, vinyl crackle, mellow beats, study music', kind: 'music', model: 'MusicGen Large' },
+  { prompt: 'ambient drone, deep pads, Brian Eno style, meditative', kind: 'music', model: 'AudioLDM 2 Music' },
+  // Edit
+  { prompt: 'replace background with neon cyberpunk city at night', kind: 'edit', model: 'FLUX.1 Fill' },
+  { prompt: 'transform to oil painting, impressionist brush strokes', kind: 'edit', model: 'InstructPix2Pix' },
+  // 3D
+  { prompt: 'futuristic space helmet with glowing visor', kind: 'threed', model: 'TripoSG' },
+  { prompt: 'low poly game-ready medieval castle, stylized', kind: 'threed', model: 'InstantMesh' },
+  // Vision
+  { prompt: 'Describe the artistic style and composition of this image', kind: 'vision', model: 'Qwen2.5-VL 7B' },
+  { prompt: 'What mood does this image convey and why?', kind: 'vision', model: 'Gemma 3 4B Vision' },
 ];
 const DIMS: [number, number][] = [[768,960],[768,768],[576,1024],[1024,576],[960,640]];
 
+const SEED_VERSION = 2;
+
 function seedIfNeeded() {
-  if (dbState.seeded) return;
+  if (dbState.seeded && dbState.seedVersion === SEED_VERSION) return;
+  // reset assets & users on version bump so new model names show up
+  if (dbState.seedVersion !== SEED_VERSION) {
+    dbState.assets = [];
+    dbState.users = dbState.users.filter(u => !u.email.endsWith('@higgsfield.local'));
+  }
   const demoUsers = [
     { name: 'Higgsfield', hue: 265 }, { name: 'Aria Vega', hue: 320 },
     { name: 'Kenji Soul', hue: 200 },  { name: 'Nova Frame', hue: 30 },
@@ -162,6 +285,7 @@ function seedIfNeeded() {
     });
   });
   dbState.seeded = true;
+  dbState.seedVersion = SEED_VERSION;
   flushDb();
 }
 
@@ -192,7 +316,16 @@ async function runJob(id: string, user: User, p: GenPayload) {
     await new Promise(r => setTimeout(r, 700)); // simulate work
     const w = p.width || 768, h = p.height || 768;
     const prompt = [p.prompt, p.presetPrompt].filter(Boolean).join(', ') || p.model;
-    const svg = placeholderSvg(prompt + p.kind, w, h, prompt.slice(0, 42));
+    let svg: string;
+    if (p.kind === 'music') {
+      svg = placeholderWaveform(prompt + p.kind, w, h, prompt.slice(0, 38));
+    } else if (p.kind === 'threed') {
+      svg = placeholder3D(prompt + p.kind, w, h, prompt.slice(0, 38));
+    } else if (p.kind === 'vision') {
+      svg = placeholderVision(prompt + p.kind, w, h);
+    } else {
+      svg = placeholderSvg(prompt + p.kind, w, h, prompt.slice(0, 38));
+    }
     const url = svgDataUrl(svg);
     const asset = db.addAsset({
       id: `as_${Date.now().toString(36)}_${randomUUID().slice(0, 6)}`,
@@ -265,12 +398,34 @@ app.get('/api/auth/me', h(async (req, res) => {
   res.json({ user: publicUser(user) });
 }));
 
+// Guest auto-login — no registration required for personal use
+app.post('/api/auth/guest', h(async (_req, res) => {
+  const GUEST_EMAIL = 'guest@local';
+  let user = db.findUserByEmail(GUEST_EMAIL);
+  if (!user) {
+    const salt = randomBytes(16).toString('hex');
+    const hash = scryptSync('guest_local_only', salt, 64).toString('hex');
+    user = db.addUser({
+      id: 'usr_guest', email: GUEST_EMAIL, name: 'Guest',
+      passwordHash: `${salt}:${hash}`, credits: 9999, plan: 'ultimate',
+      avatarHue: 265, createdAt: Date.now(),
+    });
+  }
+  const token = newToken(); db.setToken(token, user.id);
+  res.json({ token, user: publicUser(user) });
+}));
+
 // generation
 app.post('/api/generate', h(async (req, res) => {
   const user = requireAuth(req, res); if (!user) return;
   const body = req.body as GenPayload;
-  if (!['image', 'video', 'speak'].includes(body.kind))
+  const VALID_KINDS: Kind[] = ['image', 'video', 'speak', 'music', 'edit', 'threed', 'vision'];
+  if (!VALID_KINDS.includes(body.kind))
     return res.status(400).json({ error: 'Invalid kind' });
+  if (body.kind === 'speak' && !body.initImage)
+    return res.status(400).json({ error: 'Speak requires an avatar image' });
+  if (body.kind === 'vision' && !body.initImage)
+    return res.status(400).json({ error: 'Vision requires an uploaded image' });
   if (!body.prompt?.trim() && !body.presetPrompt)
     return res.status(400).json({ error: 'Prompt or preset required' });
   const cost = COSTS[body.kind] ?? 1;
@@ -320,6 +475,6 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
   res.status(500).json({ error: err.message || 'Internal error' });
 });
 
-export default function handler(req: VercelRequest, res: VercelResponse) {
-  return app(req as unknown as Request, res as unknown as Response);
+export default function handler(req: Request, res: Response) {
+  return app(req, res);
 }

@@ -26,6 +26,7 @@ export interface Asset {
   liked?: boolean;
   createdAt: number;
   status?: 'queued' | 'running' | 'done' | 'error';
+  manifestUrl?: string; // /media/<id>.json — full workflow record
 }
 
 export interface JobResult {
@@ -81,6 +82,7 @@ export const api = {
       body: JSON.stringify({ email, password }),
     }),
   me: () => req<{ user: User }>('/auth/me'),
+  guest: () => req<{ token: string; user: User }>('/auth/guest', { method: 'POST' }),
 
   // generation
   generate: (payload: {
@@ -94,6 +96,8 @@ export const api = {
     height?: number;
     initImage?: string; // base64 (no data: prefix) for img2vid / speak
     enhance?: boolean;
+    editMode?: 'img2img' | 'ipadapter' | 'controlnet-canny' | 'controlnet-depth' | 'controlnet-pose';
+    enhanceMode?: 'upscale-4x' | 'face-restore' | 'face-upscale';
   }) => req<{ jobId: string }>('/generate', { method: 'POST', body: JSON.stringify(payload) }),
 
   job: (id: string) => req<JobResult>(`/jobs/${id}`),
@@ -103,9 +107,11 @@ export const api = {
     req<{ items: Asset[]; next: number | null }>(`/community?cursor=${cursor}`),
   library: () => req<{ items: Asset[] }>('/me/library'),
   like: (id: string) => req<{ likes: number; liked: boolean }>(`/assets/${id}/like`, { method: 'POST' }),
+  deleteAsset: (id: string) => req<{ ok: boolean; id: string }>(`/assets/${id}`, { method: 'DELETE' }),
 
   // ops
   health: () => req<{ ok: boolean; gateway: boolean; comfyUp: boolean }>('/health'),
+  models: () => req<{ routing: Record<string, { model: string; note: string; real: boolean }> }>('/models'),
 };
 
 /** Poll a job until terminal state. Calls onTick with each status. */

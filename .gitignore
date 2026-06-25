@@ -1,4 +1,4 @@
-# Secrets — never commit
+# Secrets - never commit
 reference/.secret.json
 **/.userdata/
 **/.userdata-*/
@@ -8,13 +8,18 @@ node_modules/
 dist/
 .vite/
 *.log
+*.tsbuildinfo
 
 # Captures can be large
 reference/shots/*.png
 reference/html/*.html
 
-# Server runtime data (DB + generated media — regenerated at startup)
+# Server/runtime data
 server/data/
+.e2e-data/
+playwright-report/
+test-results/
+.playwright-mcp/
 
 # Vercel
 .vercel/

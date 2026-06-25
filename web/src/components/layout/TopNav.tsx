@@ -8,10 +8,12 @@ import { AuthModal } from './AuthModal';
 import { Avatar } from './Avatar';
 
 const NAV_LEFT = [
-  { to: '/explore', label: 'Explore' },
-  { to: '/create?tab=image', label: 'Image' },
-  { to: '/create?tab=video', label: 'Video' },
-  { to: '/create?tab=speak', label: 'Audio' },
+  { to: '/explore',          label: 'Explore' },
+  { to: '/create?tab=image', label: 'Image'   },
+  { to: '/create?tab=video', label: 'Video'   },
+  { to: '/create?tab=music', label: 'Music'   },
+  { to: '/create?tab=edit',  label: 'Edit'    },
+  { to: '/create?tab=threed', label: '3D'     },
 ];
 
 const NAV_RIGHT = [

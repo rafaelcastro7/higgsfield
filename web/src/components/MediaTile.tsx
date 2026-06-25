@@ -1,45 +1,64 @@
 import { useRef, useState } from 'react';
-import { Heart, Play } from 'lucide-react';
+import { Box, Heart, Music, Play, Trash2 } from 'lucide-react';
 import type { Asset } from '@/lib/api';
+import type { GenKind } from '@/data/catalog';
 import { cn } from '@/lib/utils';
+import { mediaType } from '@/lib/media';
 
-// Detect by file extension so SVG/PNG placeholders (kind may be "video") render as images.
-const isVideo = (a: Asset) => /\.(mp4|webm|gif)$/i.test(a.url);
+const KIND_BADGE: Partial<Record<GenKind, string>> = {
+  video:  'VIDEO',
+  speak:  'VOICE',
+  music:  'AUDIO',
+  threed: '3D',
+  vision: 'VISION',
+  edit:   'EDIT',
+};
 
 export function MediaTile({
   asset,
   onLike,
+  onOpen,
+  onDelete,
   className,
 }: {
   asset: Asset;
   onLike?: (a: Asset) => void;
+  onOpen?: (a: Asset) => void;
+  onDelete?: (a: Asset) => void;
   className?: string;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [hover, setHover] = useState(false);
-  const video = isVideo(asset);
+  const type = mediaType(asset.url);
+  const video = type === 'video';
+  const audio = type === 'audio';
+  const model = type === 'model';
 
+  const hoverRef = useRef(false);
   const handleEnter = () => {
     setHover(true);
-    if (videoRef.current) void videoRef.current.play().catch(() => {});
+    hoverRef.current = true;
+    const v = videoRef.current;
+    if (v) void v.play().then(() => { if (!hoverRef.current) v.pause(); }).catch(() => {});
   };
   const handleLeave = () => {
     setHover(false);
-    if (videoRef.current) {
-      videoRef.current.pause();
-      videoRef.current.currentTime = 0;
-    }
+    hoverRef.current = false;
+    const v = videoRef.current;
+    if (v) { v.pause(); v.currentTime = 0; }
   };
 
   return (
     <div
       className={cn(
         'group relative mb-3 break-inside-avoid overflow-hidden rounded-xl bg-ink-850 hairline',
+        onOpen && !audio && 'cursor-pointer',
         className
       )}
       style={{ aspectRatio: `${asset.width} / ${asset.height}` }}
       onMouseEnter={handleEnter}
       onMouseLeave={handleLeave}
+      onClick={onOpen && !audio ? () => onOpen(asset) : undefined}
     >
       {video ? (
         <>
@@ -59,6 +78,28 @@ export function MediaTile({
             </div>
           )}
         </>
+      ) : audio ? (
+        <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-gradient-to-br from-brand/30 to-ink-900 p-4">
+          {asset.poster ? (
+            <img src={asset.poster} alt={asset.prompt} className="absolute inset-0 h-full w-full object-cover opacity-40" />
+          ) : (
+            <Music className="h-10 w-10 text-white/70" />
+          )}
+          <audio
+            src={asset.url}
+            controls
+            preload="none"
+            className="relative z-10 w-full max-w-[240px]"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      ) : model ? (
+        // Live WebGL viewers are heavy; show a 3D card in the grid and render the
+        // real <model-viewer> in the lightbox on click.
+        <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-indigo-500/25 to-ink-900">
+          <Box className="h-10 w-10 text-white/70" />
+          <span className="text-[11px] uppercase tracking-wide text-white/60">3D model · click to view</span>
+        </div>
       ) : (
         <img
           src={asset.url}
@@ -66,6 +107,13 @@ export function MediaTile({
           loading="lazy"
           className="h-full w-full object-cover"
         />
+      )}
+
+      {/* kind badge — always visible for non-image types */}
+      {KIND_BADGE[asset.kind] && (
+        <div className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-black/60 px-2 py-0.5 text-[9px] font-bold uppercase tracking-widest text-white/80 backdrop-blur">
+          {KIND_BADGE[asset.kind]}
+        </div>
       )}
 
       {/* hover overlay */}
@@ -90,6 +138,20 @@ export function MediaTile({
         <Heart className={cn('h-3.5 w-3.5', asset.liked && 'fill-red-500 text-red-500')} />
         {asset.likes}
       </button>
+
+      {onDelete && (
+        <button
+          aria-label="Delete"
+          title="Delete"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete(asset);
+          }}
+          className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-black/50 text-white opacity-0 backdrop-blur transition-opacity hover:bg-red-600 group-hover:opacity-100"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
+      )}
     </div>
   );
 }

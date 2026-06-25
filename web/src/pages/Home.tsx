@@ -42,6 +42,7 @@ export default function Home() {
     <div className="overflow-hidden">
       <Hero />
       <SupercomputerStrip />
+      <ShowcaseStrip />
       <ModelRail
         title="Image models"
         subtitle="Hyper-real photography and stylized art."
@@ -174,6 +175,123 @@ function SupercomputerStrip() {
         </span>
       </div>
     </div>
+  );
+}
+
+/* ------------------------- SHOWCASE STRIP ------------------------- */
+const SHOWCASE_FILTERS = [
+  { id: 'all',    label: 'All'    },
+  { id: 'image',  label: 'Images' },
+  { id: 'video',  label: 'Videos' },
+  { id: 'music',  label: 'Music'  },
+  { id: 'threed', label: '3D'     },
+];
+
+function ShowcaseStrip() {
+  const [items, setItems] = useState<Asset[]>([]);
+  const [filter, setFilter] = useState('all');
+  const [loading, setLoading] = useState(true);
+  const alive = useRef(true);
+
+  useEffect(() => {
+    alive.current = true;
+    (async () => {
+      try {
+        const res = await api.community(0);
+        if (alive.current) setItems(res.items.slice(0, 20));
+      } catch { /* degrade silently */ }
+      finally { if (alive.current) setLoading(false); }
+    })();
+    return () => { alive.current = false; };
+  }, []);
+
+  const visible = items.filter((a) => {
+    if (filter === 'all') return true;
+    if (filter === 'image') return a.kind === 'image' || a.kind === 'edit';
+    if (filter === 'video') return a.kind === 'video' || a.kind === 'speak';
+    if (filter === 'music') return a.kind === 'music';
+    if (filter === 'threed') return a.kind === 'threed';
+    return true;
+  });
+
+  return (
+    <section className="py-10">
+      {/* Header row */}
+      <div className="container-hf mb-5 flex items-end justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-semibold tracking-tight text-white">
+            Made with Higgsfield
+          </h2>
+          <p className="mt-1 text-sm text-zinc-400">
+            Real generations from the community — images, video, music, 3D.
+          </p>
+        </div>
+        <Link to="/explore" className="flex items-center gap-1 text-sm text-zinc-400 transition-colors hover:text-white">
+          Explore all <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
+      </div>
+
+      {/* Filter pills */}
+      <div className="container-hf mb-4 flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+        {SHOWCASE_FILTERS.map((f) => (
+          <button
+            key={f.id}
+            onClick={() => setFilter(f.id)}
+            className={`flex-shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+              filter === f.id
+                ? 'border-brand bg-brand/20 text-white'
+                : 'border-white/10 text-zinc-400 hover:border-white/20 hover:text-white'
+            }`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Horizontal scroll of tiles */}
+      <div className="no-scrollbar flex gap-3 overflow-x-auto px-4 sm:px-6 lg:px-8 pb-2">
+        {loading
+          ? Array.from({ length: 8 }, (_, i) => (
+              <Skeleton
+                key={i}
+                className={`flex-shrink-0 rounded-xl ${i % 3 === 0 ? 'w-44 aspect-[3/4]' : i % 3 === 1 ? 'w-44 aspect-square' : 'w-44 aspect-[4/5]'}`}
+              />
+            ))
+          : visible.slice(0, 14).map((a) => (
+              <Link
+                key={a.id}
+                to="/explore"
+                className="group relative flex-shrink-0 w-44 overflow-hidden rounded-xl hairline"
+                style={{ aspectRatio: a.width && a.height ? `${a.width}/${a.height}` : '3/4' }}
+              >
+                <img
+                  src={a.url}
+                  alt={a.prompt}
+                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                  loading="lazy"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+                <div className="absolute inset-x-0 bottom-0 translate-y-full group-hover:translate-y-0 transition-transform p-2">
+                  <p className="text-[10px] text-white/90 line-clamp-2 leading-tight">{a.prompt}</p>
+                </div>
+              </Link>
+            ))}
+
+        {/* CTA tile */}
+        {!loading && (
+          <Link
+            to="/create"
+            className="flex-shrink-0 w-44 aspect-[3/4] rounded-xl hairline bg-ink-900 flex flex-col items-center justify-center gap-2 text-center px-3 hover:bg-ink-800 transition-colors"
+          >
+            <div className="grid h-10 w-10 place-items-center rounded-full bg-brand/20 text-brand-glow">
+              <Sparkles className="h-5 w-5" />
+            </div>
+            <span className="text-xs font-medium text-white">Create yours</span>
+            <span className="text-[10px] text-zinc-500">Free · Local GPU</span>
+          </Link>
+        )}
+      </div>
+    </section>
   );
 }
 

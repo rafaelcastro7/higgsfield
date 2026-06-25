@@ -1,72 +1,102 @@
-# Higgsfield (local clone)
+# Higgsfield Local Clone
 
-A faithful, **functional** clone of [higgsfield.ai](https://higgsfield.ai) — landing, creation
-studio (Soul image, cinematic video with motion presets, Speak talking avatars), community feed,
-library, credits and auth — powered **entirely by local AI**:
+Functional local clone of Higgsfield-style creation flows: landing, studio, Explore,
+Library, auth, credits, and generated media. The app can run with a real local
+generation stack or a deterministic placeholder engine for reliable tests.
 
-- **Image / Video** → your existing `generation-stack` gateway (`:7900`) → ComfyUI (SDXL Turbo,
-  SD 1.5, AnimateDiff, ControlNet, IPAdapter) with an 8GB-safe VRAM scheduler.
-- **Prompt enhancement** → Ollama (`qwen2.5:7b`).
-- **Speak** → Windows SAPI TTS + ffmpeg (talking-head). Pluggable to Wav2Lip/SadTalker later.
+This repo is not affiliated with Higgsfield AI. It is a study/clone that runs on
+the user's own infrastructure.
 
-> Not affiliated with Higgsfield AI. Built as a study/clone on the user's own infrastructure.
+## Source Of Truth
+
+Start with [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for the unified project
+context, quality gates, E2E commands, deployment rules, and agent instructions.
+Agents should also read [AGENTS.md](AGENTS.md) before changing code.
 
 ## Architecture
 
+```text
+web/      React 19 + Vite + TypeScript + Tailwind   UI on :5173
+server/   Express + TypeScript BFF                  API on :8787
+api/      Vercel serverless entrypoint              /api and /media
+e2e/      Playwright browser suite                  Chromium
+
+Optional live generation:
+generation-stack gateway :7900 -> ComfyUI :8188
+Ollama :11434 for prompt enhancement
+Windows SAPI + ffmpeg for Speak when enabled
 ```
-web/      React 19 + Vite + TS + Tailwind  (UI :5173)
-server/   Express + TS BFF                  (API :8787)  ── pluggable engine ─┐
-                                                                              │
-generation-stack/gateway  (:7900)  ── ComfyUI (:8188) + AnimateDiff + TripoSR ┘
-Ollama    (:11434)
-```
 
-The **engine is pluggable** (`server/.env` → `GEN_ENGINE`):
-- `local` (default) → talks to the generation-stack gateway. On a stronger GPU, point
-  `GATEWAY_URL` at a beefier gateway (Wan/LTX/CogVideo) — no app changes.
-- `placeholder` → deterministic gradient art, **no GPU needed** (great for UI demos).
+The generation engine is selected with `GEN_ENGINE`:
 
-## Quick start
+- `local`: uses the generation-stack gateway.
+- `placeholder`: creates deterministic local assets with no GPU; this is the
+  default for CI and isolated E2E.
 
-### 0. One-time install
+## Quick Start
+
+Install dependencies:
+
 ```powershell
-cd web;    npm install
-cd ../server; npm install
-cp server/.env.example server/.env   # adjust if needed
+npm install
+npm --prefix server install
+npm --prefix web install
+npm run e2e:install
 ```
 
-### 1. Start the generation backend (optional but recommended)
+Run the app without GPU:
+
 ```powershell
-# ComfyUI
-cd E:\Documents\PROYECTOS\AgencIA\generation-stack\ComfyUI
-.\.venv\Scripts\python.exe main.py --lowvram --use-split-cross-attention --reserve-vram 0.5 --port 8188
-
-# Gateway (new window)
-cd E:\Documents\PROYECTOS\AgencIA\generation-stack\gateway
-node server.mjs
+./start-stack.ps1 -NoGpu
 ```
-> No GPU handy? Skip this and set `GEN_ENGINE=placeholder` in `server/.env`.
 
-### 2. Start the clone
+Run the app with the local generation stack:
+
 ```powershell
-cd server; npm run dev     # BFF on :8787
-cd web;    npm run dev     # UI on :5173
+./start-stack.ps1
 ```
 
-Or just run **`./start-stack.ps1`** from the repo root to launch everything in separate windows.
+Open `http://localhost:5173`.
 
-Open http://localhost:5173 → sign up (50 free credits) → **Create**.
+## Verification
 
-## Credit costs
-| Kind  | Credits |
-|-------|---------|
-| Image | 1 |
-| Video | 8 |
-| Speak | 5 |
+Full local verification:
 
-## Notes / honesty
-- The real Higgsfield models (Soul, Sora 2, Veo 3, Kling…) are proprietary. Model names here are
-  **catalog labels** mapped onto local open-source recipes (SDXL Turbo / SD1.5 / AnimateDiff).
-- Local **video** on a GTX 1070 (8GB) is limited (AnimateDiff, short low-res clips). When you move
-  to a stronger machine, swap the gateway workflow / `GATEWAY_URL` and quality scales up.
-- `reference/` holds 51 captured screenshots + HTML of the real site used for UI fidelity.
+```powershell
+npm run ci
+```
+
+Visible real-browser E2E:
+
+```powershell
+npm run e2e:headed
+```
+
+E2E against an already-running dev stack:
+
+```powershell
+$env:E2E_LIVE='1'
+npm run e2e:headed
+Remove-Item Env:E2E_LIVE
+```
+
+Dependency audits:
+
+```powershell
+npm audit --audit-level=moderate
+npm --prefix server audit --audit-level=moderate
+npm --prefix web audit --audit-level=moderate
+```
+
+## Deployment
+
+GitHub Actions runs typecheck, unit tests, web build, Playwright E2E, and audits.
+Production deployment to Vercel is automatic on push to `main` or `master` when
+these repository secrets are configured:
+
+- `VERCEL_TOKEN`
+- `VERCEL_ORG_ID`
+- `VERCEL_PROJECT_ID`
+
+No git remote is configured in this local checkout yet, so push/deploy cannot
+start from this machine until a remote repository is added.

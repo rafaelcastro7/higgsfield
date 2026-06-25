@@ -4,6 +4,7 @@ import { ImagePlus, Lock } from 'lucide-react';
 import { api, type Asset } from '@/lib/api';
 import { useAuth } from '@/store/auth';
 import { MediaTile, MasonryGrid } from '@/components/MediaTile';
+import { MediaLightbox } from '@/components/MediaLightbox';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/primitives';
 
@@ -13,6 +14,7 @@ export default function Library() {
 
   const [items, setItems] = useState<Asset[]>([]);
   const [loading, setLoading] = useState(true);
+  const [lightbox, setLightbox] = useState<Asset | null>(null);
 
   useEffect(() => {
     if (!user) {
@@ -36,6 +38,25 @@ export default function Library() {
       alive = false;
     };
   }, [user]);
+
+  const handleDelete = useCallback(async (asset: Asset) => {
+    if (!window.confirm('Delete this generation permanently? This cannot be undone.')) return;
+    let originalIndex = -1;
+    setItems((items) => {
+      originalIndex = items.findIndex((it) => it.id === asset.id);
+      return items.filter((it) => it.id !== asset.id); // optimistic
+    });
+    try {
+      await api.deleteAsset(asset.id);
+    } catch {
+      // restore at the original position, not the front
+      setItems((items) => {
+        const copy = items.slice();
+        copy.splice(originalIndex < 0 ? copy.length : Math.min(originalIndex, copy.length), 0, asset);
+        return copy;
+      });
+    }
+  }, []);
 
   const handleLike = useCallback(async (asset: Asset) => {
     setItems((prev) =>
@@ -93,11 +114,13 @@ export default function Library() {
         ) : (
           <MasonryGrid>
             {items.map((a) => (
-              <MediaTile key={a.id} asset={a} onLike={handleLike} />
+              <MediaTile key={a.id} asset={a} onLike={handleLike} onOpen={setLightbox} onDelete={handleDelete} />
             ))}
           </MasonryGrid>
         )}
       </div>
+
+      <MediaLightbox asset={lightbox} onClose={() => setLightbox(null)} />
     </div>
   );
 }
@@ -128,11 +151,15 @@ function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="grid place-items-center rounded-2xl bg-ink-900 hairline px-6 py-24 text-center">
-      <div className="grid h-12 w-12 place-items-center rounded-full bg-ink-800">{icon}</div>
-      <h2 className="mt-4 text-lg font-semibold text-white">{title}</h2>
-      <p className="mt-1.5 max-w-sm text-sm text-zinc-400">{body}</p>
-      {action && <div className="mt-6">{action}</div>}
+    <div className="grid place-items-center rounded-2xl px-6 py-32 text-center"
+      style={{ background: 'radial-gradient(ellipse at center, rgba(255,255,255,0.03) 0%, transparent 70%)' }}
+    >
+      <div className="grid h-20 w-20 place-items-center rounded-2xl bg-gradient-to-br from-ink-800 to-ink-850 shadow-lg hairline">
+        <div className="scale-150">{icon}</div>
+      </div>
+      <h2 className="mt-6 text-xl font-semibold text-white">{title}</h2>
+      <p className="mt-2 max-w-sm text-sm text-zinc-400">{body}</p>
+      {action && <div className="mt-8">{action}</div>}
     </div>
   );
 }

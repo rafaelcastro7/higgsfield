@@ -2,13 +2,21 @@
   "name": "higgsfield-clone",
   "private": true,
   "version": "0.1.0",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "ci": "npm run typecheck && npm --prefix server run typecheck && npm --prefix server test && npm --prefix web run lint && npm --prefix web test && npm --prefix web run build && npm run e2e",
+    "e2e": "playwright test",
+    "e2e:headed": "playwright test --headed",
+    "e2e:install": "playwright install chromium"
+  },
   "dependencies": {
     "cors": "^2.8.5",
     "express": "^4.21.2"
   },
   "devDependencies": {
+    "@playwright/test": "^1.61.0",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
-    "@vercel/node": "^5.8.17"
+    "typescript": "^5.9.3"
   }
 }
