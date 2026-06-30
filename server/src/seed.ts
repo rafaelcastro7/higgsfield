@@ -3,7 +3,7 @@ import { db, type Kind } from './db.js';
 import { hashPassword } from './auth.js';
 import { placeholderSvg, placeholderWaveform, placeholder3D, placeholderVision, saveText } from './media.js';
 
-const SEED_VERSION = 5;
+const SEED_VERSION = 6;
 
 type DemoItem = { prompt: string; kind: Kind; model: string };
 
@@ -67,6 +67,10 @@ const DEMO_PROMPTS: DemoItem[] = [
   { prompt: 'Describe the composition, lighting technique, and emotional mood of this image.', kind: 'vision', model: 'Gemma 3 27B Vision' },
   { prompt: 'Analyze as a professional photographer: aperture, focal length, post-processing style.', kind: 'vision', model: 'Qwen2.5-VL 7B' },
   { prompt: 'Generate 5 detailed AI prompts that would recreate or complement this image.', kind: 'vision', model: 'InternVL2 26B' },
+  // FACESWAP — face replacement
+  { prompt: 'Swap my face onto a celebrity portrait, seamless lighting and skin tone match', kind: 'faceswap', model: 'ReActor InSwapper' },
+  { prompt: 'Face swap group photo — replace every face with a single source face, movie poster style', kind: 'faceswap', model: 'ReActor InSwapper' },
+  { prompt: 'Swap face onto historical painting subject while preserving the original art style and brushwork', kind: 'faceswap', model: 'ReActor + GFPGAN' },
 ];
 
 const DIMS: [number, number][] = [

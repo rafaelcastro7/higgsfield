@@ -94,7 +94,9 @@ export const api = {
     negative?: string;
     width?: number;
     height?: number;
+    seed?: number;
     initImage?: string; // base64 (no data: prefix) for img2vid / speak
+    sourceImage?: string; // base64 (no data: prefix) source face for faceswap
     enhance?: boolean;
     editMode?: 'img2img' | 'ipadapter' | 'controlnet-canny' | 'controlnet-depth' | 'controlnet-pose';
     enhanceMode?: 'upscale-4x' | 'face-restore' | 'face-upscale';

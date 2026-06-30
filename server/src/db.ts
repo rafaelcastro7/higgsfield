@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { config } from './config.js';
 
 export type Plan = 'free' | 'basic' | 'pro' | 'ultimate';
-export type Kind = 'image' | 'video' | 'speak' | 'music' | 'edit' | 'threed' | 'vision' | 'enhance';
+export type Kind = 'image' | 'video' | 'speak' | 'music' | 'edit' | 'threed' | 'vision' | 'enhance' | 'faceswap';
 
 export interface User {
   id: string;

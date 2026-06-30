@@ -46,7 +46,7 @@ describe('GET /api/models', () => {
   it('returns honest routing metadata for every studio kind', async () => {
     const res = await request(app).get('/api/models');
     expect(res.status).toBe(200);
-    const expected = ['image', 'video', 'speak', 'music', 'edit', 'threed', 'vision', 'enhance'];
+    const expected = ['image', 'video', 'speak', 'music', 'edit', 'threed', 'vision', 'enhance', 'faceswap'];
     for (const kind of expected) {
       expect(res.body.routing[kind]).toEqual(expect.objectContaining({
         model: expect.any(String),
@@ -131,7 +131,7 @@ describe('GET /api/community', () => {
     expect(item).toHaveProperty('likes');
   });
 
-  it('seeded assets cover all 8 kinds (across all pages)', async () => {
+  it('seeded assets cover all 9 kinds (across all pages)', async () => {
     const allItems: { kind: string }[] = [];
     let cursor: number | null = 0;
     while (cursor !== null) {
@@ -140,7 +140,7 @@ describe('GET /api/community', () => {
       cursor = res.body.next ?? null;
     }
     const kinds = new Set<string>(allItems.map((a) => a.kind));
-    const expected = ['image', 'video', 'speak', 'music', 'edit', 'threed', 'vision', 'enhance'];
+    const expected = ['image', 'video', 'speak', 'music', 'edit', 'threed', 'vision', 'enhance', 'faceswap'];
     for (const k of expected) {
       expect(kinds.has(k)).toBe(true);
     }
@@ -236,6 +236,30 @@ describe('POST /api/generate', () => {
     expect(res.body.error).toMatch(/enhanceMode/i);
   });
 
+  it('rejects faceswap without target image (initImage)', async () => {
+    const res = await request(app)
+      .post('/api/generate')
+      .set('Authorization', `Bearer ${guestToken}`)
+      .send({ kind: 'faceswap', prompt: '', model: 'ReActor', sourceImage: 'd29ybGQ=' });
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects faceswap without source face (sourceImage)', async () => {
+    const res = await request(app)
+      .post('/api/generate')
+      .set('Authorization', `Bearer ${guestToken}`)
+      .send({ kind: 'faceswap', prompt: '', model: 'ReActor', initImage: 'aGVsbG8=' });
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects faceswap without both images', async () => {
+    const res = await request(app)
+      .post('/api/generate')
+      .set('Authorization', `Bearer ${guestToken}`)
+      .send({ kind: 'faceswap', prompt: '', model: 'ReActor' });
+    expect(res.status).toBe(400);
+  });
+
   it.each(['upscale-4x', 'face-restore', 'face-upscale'] as const)(
     'accepts enhanceMode="%s" and completes the job (placeholder engine)',
     async (enhanceMode) => {
@@ -295,7 +319,7 @@ describe('POST /api/generate', () => {
     expect(restoreJob.asset?.height).toBe(48);
   });
 
-  it.each(['image', 'video', 'speak', 'music', 'edit', 'threed', 'vision', 'enhance'] as const)(
+  it.each(['image', 'video', 'speak', 'music', 'edit', 'threed', 'vision', 'enhance', 'faceswap'] as const)(
     'generates a job for kind="%s" and completes as done',
     async (kind) => {
       const payload: Record<string, unknown> = {
@@ -307,6 +331,10 @@ describe('POST /api/generate', () => {
       };
       if (kind === 'edit' || kind === 'speak' || kind === 'vision' || kind === 'enhance') {
         payload.initImage = 'aGVsbG8='; // base64 "hello"
+      }
+      if (kind === 'faceswap') {
+        payload.initImage = 'aGVsbG8='; // target image
+        payload.sourceImage = 'd29ybGQ='; // source face
       }
 
       const genRes = await request(app)
@@ -498,5 +526,75 @@ describe('resilience — generation queue', () => {
       })
     );
     expect(terminal.every((s) => s === 'done')).toBe(true);
+  });
+});
+
+/* ───────────────── videoDimensions helper ───────────────── */
+import { videoDimensions } from '../engines.js';
+
+describe('videoDimensions', () => {
+  it('preserves 9:16 portrait (576×1024) — short side already at MIN_SHORT', () => {
+    const { w, h } = videoDimensions(576, 1024);
+    expect(w).toBe(576);
+    expect(h).toBe(1024);
+    expect(w % 32).toBe(0);
+    expect(h % 32).toBe(0);
+  });
+
+  it('preserves 16:9 landscape (1024×576) — short side already at MIN_SHORT', () => {
+    const { w, h } = videoDimensions(1024, 576);
+    expect(w).toBe(1024);
+    expect(h).toBe(576);
+    expect(w % 32).toBe(0);
+    expect(h % 32).toBe(0);
+  });
+
+  it('upscales small square (512×512) to 576×576', () => {
+    const { w, h } = videoDimensions(512, 512);
+    expect(w).toBe(576);
+    expect(h).toBe(576);
+  });
+
+  it('preserves 1:1 square (768×768) as-is', () => {
+    const { w, h } = videoDimensions(768, 768);
+    expect(w).toBe(768);
+    expect(h).toBe(768);
+  });
+
+  it('preserves 4:5 portrait (768×960) as-is — already above MIN_SHORT', () => {
+    const { w, h } = videoDimensions(768, 960);
+    expect(w).toBe(768);
+    expect(h).toBe(960);
+    expect(w % 32).toBe(0);
+    expect(h % 32).toBe(0);
+  });
+
+  it('scales down 4K landscape (3840×2160) to 1280×736', () => {
+    const { w, h } = videoDimensions(3840, 2160);
+    expect(w).toBe(1280);
+    expect(h).toBe(736);
+    expect(w % 32).toBe(0);
+    expect(h % 32).toBe(0);
+  });
+
+  it('normalizes extreme portrait (400×2000) to 576×2816 → clamped to 576×1280', () => {
+    const { w, h } = videoDimensions(400, 2000);
+    expect(h).toBeLessThanOrEqual(1280);
+    expect(w % 32).toBe(0);
+    expect(h % 32).toBe(0);
+  });
+
+  it('never returns sub-256 dimensions', () => {
+    const { w, h } = videoDimensions(1, 1);
+    expect(w).toBeGreaterThanOrEqual(256);
+    expect(h).toBeGreaterThanOrEqual(256);
+    expect(w % 32).toBe(0);
+    expect(h % 32).toBe(0);
+  });
+
+  it('snaps non-32 inputs to 32px boundaries', () => {
+    const { w, h } = videoDimensions(700, 700);
+    expect(w % 32).toBe(0);
+    expect(h % 32).toBe(0);
   });
 });

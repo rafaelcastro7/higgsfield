@@ -4,10 +4,12 @@ const COLUMNS: { title: string; links: { label: string; to: string }[] }[] = [
   {
     title: 'Create',
     links: [
-      { label: 'Soul', to: '/create?tab=image' },
+      { label: 'Image', to: '/create?tab=image' },
       { label: 'Video', to: '/create?tab=video' },
-      { label: 'Speak', to: '/create?tab=speak' },
-      { label: 'Viral Presets', to: '/create?tab=video' },
+      { label: 'Voice', to: '/create?tab=speak' },
+      { label: 'Music', to: '/create?tab=music' },
+      { label: 'Edit', to: '/create?tab=edit' },
+      { label: '3D', to: '/create?tab=threed' },
     ],
   },
   {
@@ -15,24 +17,21 @@ const COLUMNS: { title: string; links: { label: string; to: string }[] }[] = [
     links: [
       { label: 'Community', to: '/explore' },
       { label: 'My Library', to: '/library' },
-      { label: 'Pricing', to: '/pricing' },
     ],
   },
   {
-    title: 'Models',
+    title: 'Tools',
     links: [
-      { label: 'Soul 2.0', to: '/create?tab=image' },
-      { label: 'Seedance 2.0', to: '/create?tab=video' },
-      { label: 'Sora 2', to: '/create?tab=video' },
-      { label: 'Kling 2.5', to: '/create?tab=video' },
+      { label: 'Enhance', to: '/create?tab=enhance' },
+      { label: 'Vision', to: '/create?tab=vision' },
     ],
   },
   {
-    title: 'Company',
+    title: 'About',
     links: [
-      { label: 'About', to: '/' },
-      { label: 'Trust & Safety', to: '/' },
-      { label: 'Terms', to: '/' },
+      { label: 'Local v2.0', to: '/' },
+      { label: 'ComfyUI + Ollama', to: '/' },
+      { label: 'Open source', to: '/' },
     ],
   },
 ];

@@ -4,7 +4,7 @@ import { isMeaningfulAsset } from '../maintenance.js';
 import type { Asset, Kind } from '../db.js';
 
 describe('model router', () => {
-  const kinds: Kind[] = ['image', 'video', 'speak', 'music', 'edit', 'threed', 'vision', 'enhance'];
+  const kinds: Kind[] = ['image', 'video', 'speak', 'music', 'edit', 'threed', 'vision', 'enhance', 'faceswap'];
 
   it('resolves every kind to a real engine + honest label', () => {
     for (const k of kinds) {
@@ -27,7 +27,7 @@ describe('model router', () => {
     expect(r.note).toMatch(/requested "FLUX\.1 dev"/);
   });
 
-  it('marks all 8 kinds as real backends (including enhance)', () => {
+  it('marks all 9 kinds as real backends (including enhance)', () => {
     expect(isRealKind('music')).toBe(true);
     expect(isRealKind('enhance')).toBe(true);
     expect(isRealKind('image')).toBe(true);

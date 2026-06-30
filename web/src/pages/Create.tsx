@@ -11,6 +11,7 @@ import {
   EDIT_MODELS,
   EDIT_PRESETS,
   ENHANCE_MODELS,
+  FACESWAP_MODELS,
   IMAGE_MODELS,
   MOTION_PRESETS,
   MUSIC_MODELS,
@@ -39,6 +40,7 @@ const TABS: { id: CreateTab; label: string }[] = [
   { id: 'video',   label: 'Video'   },
   { id: 'speak',   label: 'Voice'   },
   { id: 'music',   label: 'Music'   },
+  { id: 'faceswap',label: 'FaceSwap'},
   { id: 'edit',    label: 'Edit'    },
   { id: 'enhance', label: 'Enhance' },
   { id: 'threed',  label: '3D'      },
@@ -51,6 +53,7 @@ function getModels(tab: CreateTab): ModelDef[] {
     case 'video':   return VIDEO_MODELS;
     case 'speak':   return SPEAK_MODELS;
     case 'music':   return MUSIC_MODELS;
+    case 'faceswap':return FACESWAP_MODELS;
     case 'edit':    return EDIT_MODELS;
     case 'enhance': return ENHANCE_MODELS;
     case 'threed':  return THREED_MODELS;
@@ -74,6 +77,7 @@ function getPresets(tab: CreateTab): Preset[] {
 const UPLOAD_LABEL: Partial<Record<CreateTab, string>> = {
   video:   'Start frame (optional — image to video)',
   speak:   'Avatar photo (required)',
+  faceswap:'Target image (required — face will replace the face here)',
   edit:    'Image to edit (required)',
   enhance: 'Image to enhance (required)',
   threed:  'Reference image (optional — image to 3D)',
@@ -83,6 +87,7 @@ const UPLOAD_LABEL: Partial<Record<CreateTab, string>> = {
 const PROMPT_LABEL: Partial<Record<CreateTab, string>> = {
   speak:   'Script (what the avatar says)',
   music:   'Describe the music you want',
+  faceswap:'Optional prompt (describes the target image)',
   edit:    'What to change (instruction)',
   enhance: 'Optional hint (e.g. "landscape photo, preserve sky")',
   threed:  'Describe the object / style',
@@ -94,6 +99,7 @@ const PROMPT_PLACEHOLDER: Partial<Record<CreateTab, string>> = {
   video:  'A lone astronaut walking across a neon desert at dusk, dolly in...',
   speak:  'Hello! Welcome to my channel...',
   music:  'Upbeat jazz trio, piano, bass and drums, 95 BPM, warm and lively...',
+  faceswap:'Upload source face + target image to swap faces',
   edit:   'Remove the background and replace with a neon city night...',
   threed: 'A futuristic space helmet with glowing visor...',
   vision: 'What artistic style is this and how could I recreate it?',
@@ -104,6 +110,7 @@ const BUSY_MSG: Partial<Record<CreateTab, string>> = {
   video:   'Rendering frames…',
   speak:   'Generating voice…',
   music:   'Composing audio…',
+  faceswap:'Swapping faces…',
   edit:    'Editing image…',
   enhance: 'Enhancing image…',
   threed:  'Sculpting mesh…',
@@ -115,6 +122,7 @@ const TIME_HINT: Partial<Record<CreateTab, string>> = {
   video:   '1–5 min on this GPU',
   speak:   '~5–15 s',
   music:   '~15–30 s',
+  faceswap:'~10–30 s',
   edit:    '~10–45 s',
   enhance: '~30–90 s (4x upscale)',
   threed:  '~30–90 s',
@@ -170,6 +178,7 @@ export default function Create() {
   const [prompt, setPrompt] = useState('');
   const [presetId, setPresetId] = useState<string | null>(null);
   const [negative, setNegative] = useState('');
+  const [seed, setSeed] = useState('');
   const [enhance, setEnhance] = useState(true);
   const [aspect, setAspect] = useState('4:5');
   useEffect(() => {
@@ -180,6 +189,7 @@ export default function Create() {
   const [editMode, setEditMode] = useState<EditMode>('img2img');
 
   const [initImage, setInitImage] = useState<{ b64: string; preview: string } | null>(null);
+  const [sourceImage, setSourceImage] = useState<{ b64: string; preview: string } | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [job, setJob] = useState<JobResult | null>(null);
@@ -205,12 +215,27 @@ export default function Create() {
   const onUpload = async (file?: File) => {
     if (!file) return;
     const b64 = await fileToBase64(file);
-    if (initImageRef.current) URL.revokeObjectURL(initImageRef.current.preview); // free previous blob
+    if (initImageRef.current) URL.revokeObjectURL(initImageRef.current.preview);
     setInitImage({ b64, preview: URL.createObjectURL(file) });
   };
   const clearInitImage = () => {
     if (initImageRef.current) URL.revokeObjectURL(initImageRef.current.preview);
     setInitImage(null);
+  };
+
+  const sourceImageRef = useRef<{ preview: string } | null>(null);
+  const onUploadSource = async (file?: File) => {
+    if (!file) return;
+    const b64 = await fileToBase64(file);
+    if (sourceImageRef.current) URL.revokeObjectURL(sourceImageRef.current.preview);
+    const preview = URL.createObjectURL(file);
+    setSourceImage({ b64, preview });
+    sourceImageRef.current = { preview };
+  };
+  const clearSourceImage = () => {
+    if (sourceImageRef.current) URL.revokeObjectURL(sourceImageRef.current.preview);
+    setSourceImage(null);
+    sourceImageRef.current = null;
   };
 
   const canGenerate = useMemo(() => {
@@ -220,12 +245,12 @@ export default function Create() {
       prompt,
       hasPreset: !!preset,
       hasUpload: !!initImage,
+      hasSourceUpload: !!sourceImage,
     });
-  }, [busy, initImage, preset, prompt, tab]);
+  }, [busy, initImage, sourceImage, preset, prompt, tab]);
 
   const generate = async () => {
     if (!user) { setAuthOpen(true); return; }
-    if (user.credits < cost) { setError(`Not enough credits (need ${cost}). Upgrade your plan.`); return; }
     if (!canGenerate) {
       setError(tab === 'vision' ? 'Add a question or choose an analysis preset.' : 'Complete the required inputs before generating.');
       return;
@@ -246,8 +271,10 @@ export default function Create() {
         negative: [preset?.negative, negative].filter(Boolean).join(', '),
         width: ar.w,
         height: ar.h,
+        seed: seed ? Number(seed) : undefined,
         initImage: initImage?.b64,
-        enhance: enhance && tab !== 'speak' && tab !== 'vision' && tab !== 'music' && tab !== 'enhance',
+        sourceImage: tab === 'faceswap' ? sourceImage?.b64 : undefined,
+        enhance: enhance && tab !== 'speak' && tab !== 'vision' && tab !== 'music' && tab !== 'enhance' && tab !== 'faceswap',
         editMode: tab === 'edit' ? editMode : undefined,
         enhanceMode: enhanceModeFromModel,
       });
@@ -320,6 +347,15 @@ export default function Create() {
               label={UPLOAD_LABEL[tab] ?? 'Upload image (optional)'}
             />
           )}
+          {/* source face upload — only for faceswap */}
+          {tab === 'faceswap' && (
+            <UploadField
+              initImage={sourceImage}
+              onUpload={onUploadSource}
+              onClear={clearSourceImage}
+              label="Source face (required — the face to swap)"
+            />
+          )}
 
           {/* Edit mode selector — shown only on the Edit tab */}
           {tab === 'edit' && (
@@ -338,7 +374,7 @@ export default function Create() {
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
               />
-              {tab !== 'speak' && tab !== 'vision' && tab !== 'music' && (
+              {tab !== 'speak' && tab !== 'vision' && tab !== 'music' && tab !== 'faceswap' && (
                 <button
                   type="button"
                   onClick={() => setEnhance((v) => !v)}
@@ -371,7 +407,7 @@ export default function Create() {
           )}
 
           {/* aspect ratio — not for 3D, music, speak, vision, enhance */}
-          {tab !== 'speak' && tab !== 'music' && tab !== 'threed' && tab !== 'vision' && tab !== 'enhance' && (
+          {tab !== 'speak' && tab !== 'music' && tab !== 'threed' && tab !== 'vision' && tab !== 'enhance' && tab !== 'faceswap' && (
             <div>
               <label className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-zinc-400">
                 Aspect ratio
@@ -387,7 +423,7 @@ export default function Create() {
           )}
 
           {/* negative prompt — not for speak, music, vision, enhance */}
-          {tab !== 'speak' && tab !== 'music' && tab !== 'vision' && tab !== 'enhance' && (
+          {tab !== 'speak' && tab !== 'music' && tab !== 'vision' && tab !== 'enhance' && tab !== 'faceswap' && (
             <details className="rounded-xl bg-ink-850 p-3 hairline">
               <summary className="cursor-pointer text-xs font-medium uppercase tracking-wide text-zinc-400">
                 Negative prompt
@@ -400,6 +436,25 @@ export default function Create() {
               />
             </details>
           )}
+
+          {/* Advanced toggle — seed for reproducibility */}
+          <details className="rounded-xl bg-ink-850 p-3 hairline">
+            <summary className="cursor-pointer text-xs font-medium uppercase tracking-wide text-zinc-400">
+              Advanced
+            </summary>
+            <div className="mt-2 space-y-2">
+              <label className="block text-xs text-zinc-400">Seed (optional — same seed = same result)</label>
+              <input
+                className="input"
+                type="number"
+                min="0"
+                max="999999999"
+                placeholder="e.g. 42"
+                value={seed}
+                onChange={(e) => setSeed(e.target.value)}
+              />
+            </div>
+          </details>
 
           <Button
             variant="gradient"

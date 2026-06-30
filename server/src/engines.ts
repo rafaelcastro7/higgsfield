@@ -50,6 +50,8 @@ export interface GenRequest {
   width: number;
   height: number;
   initImage?: string;
+  sourceImage?: string;
+  seed?: number;
   /** Edit mode — only relevant when kind === 'edit'. */
   editMode?: 'img2img' | 'ipadapter' | 'controlnet-canny' | 'controlnet-depth' | 'controlnet-pose';
   /** Enhance mode — only relevant when kind === 'enhance'. */
@@ -94,6 +96,36 @@ class Semaphore {
 const genSemaphore = new Semaphore(
   config.genEngine === 'placeholder' ? 4 : config.maxConcurrentJobs
 );
+
+// Given a user-chosen aspect ratio (w × h), return HD video dimensions that
+// preserve the ratio, fit within LTX-Video's sweet spot (~720p), and snap to
+// 32px multiples (ComfyUI LTX nodes require 32‑aligned w/h).
+// Minimum short side 576px ensures good detail; maximum long side 1280px
+// keeps VRAM within Pascal/8GB budget (~6600 MB for LTX).
+export function videoDimensions(arW: number, arH: number): { w: number; h: number } {
+  const MAX_LONG = 1280;
+  const MIN_SHORT = 576;
+  let w = Math.max(arW, 1);
+  let h = Math.max(arH, 1);
+  // Scale up so the short side is at least MIN_SHORT
+  const short = w <= h ? w : h;
+  if (short < MIN_SHORT) {
+    const scale = MIN_SHORT / short;
+    w = Math.round(w * scale);
+    h = Math.round(h * scale);
+  }
+  // Clamp long side to MAX_LONG
+  const long = w >= h ? w : h;
+  if (long > MAX_LONG) {
+    const scale = MAX_LONG / long;
+    w = Math.round(w * scale);
+    h = Math.round(h * scale);
+  }
+  // Snap to 32px (LTX requirement)
+  w = Math.round(w / 32) * 32;
+  h = Math.round(h / 32) * 32;
+  return { w: Math.max(256, w), h: Math.max(256, h) };
+}
 
 export function isGpuBusy(): boolean {
   return genSemaphore.running > 0;
@@ -215,12 +247,14 @@ const localEngine: Engine = {
           prompt: req.finalPrompt,
           negative: req.negative,
           denoise: 0.6,
+          seed: req.seed,
           engine: 'realvis-xl',
         }, t).catch(() => gatewayJob('variations', {
           base64: req.initImage,
           prompt: req.finalPrompt,
           negative: req.negative,
           denoise: 0.6,
+          seed: req.seed,
         }, t)).catch(() => placeholderEngine.generate(req));
       }
       // No image → fresh quality generation
@@ -229,6 +263,7 @@ const localEngine: Engine = {
         negative: req.negative,
         w: req.width,
         h: req.height,
+        seed: req.seed,
         engine: 'realvis-xl',
       }, t).catch(() => placeholderEngine.generate(req));
     }
@@ -245,6 +280,15 @@ const localEngine: Engine = {
       }, t).catch(() => placeholderEngine.generate(req));
     }
 
+    if (req.kind === 'faceswap') {
+      // ReActor face swap: source face → target image, both uploaded.
+      if (!req.initImage || !req.sourceImage) return placeholderEngine.generate(req);
+      return gatewayJob('faceswap', {
+        target_base64: req.initImage,
+        source_base64: req.sourceImage,
+      }, t).catch(() => placeholderEngine.generate(req));
+    }
+
     if (req.kind === 'image') {
       // Quality model (RealVisXL) with fast SDXL-Turbo as a fallback if it fails.
       return gatewayJob('image', {
@@ -252,42 +296,55 @@ const localEngine: Engine = {
         negative: req.negative,
         w: req.width,
         h: req.height,
+        seed: req.seed,
         engine: 'realvis-xl',
       }, t).catch(() => gatewayJob('image', {
         prompt: req.finalPrompt,
         negative: req.negative,
         w: req.width,
         h: req.height,
+        seed: req.seed,
         engine: 'sdxl-turbo',
       }, t)).catch(() => placeholderEngine.generate(req));
     }
 
     // video
-    // Veo3 style: we increase resolution and frame count for cinematic high-end output.
     // LTX-Video quality negative — drastically suppresses common AI artifacts.
     const ltxNeg = [
       req.negative,
       'low quality, worst quality, deformed, distorted, disfigured, motion smear, motion artifacts, fused characters, bad anatomy, weird body, ugly, artifacts, flickering, blur, noise, haze, jitter, watermark, text, cartoon, cgi, flat, poor lighting, unnatural movement, static, lifeless',
     ].filter(Boolean).join(', ');
 
+    // Compute HD dimensions that respect the user's chosen aspect ratio.
+    // Previously these were hardcoded to 1280×720 (16:9), ignoring whatever
+    // the frontend sent — which broke portrait/vertical video (9:16).
+    const { w: vw, h: vh } = videoDimensions(req.width || 576, req.height || 1024);
+
     if (req.initImage) {
+      // img2vid uses AnimateDiff (SD1.5 motion module) — good for short clips
+      // but can't handle 97 frames on Pascal/8GB. 25 frames at 12 fps gives
+      // ~2 seconds of smooth motion without OOM.
       return gatewayJob('img2vid', {
         base64: req.initImage,
         prompt: req.finalPrompt,
         negative: ltxNeg,
-        frames: 97,  // 8k+1 snap → ~4 s @ 24fps (Cinematic length)
-        fps: 24,
+        frames: 25,
+        fps: 12,
+        w: vw,
+        h: vh,
+        seed: req.seed,
       }, t).catch(() => placeholderEngine.generate(req));
     }
-    // Veo3 style: High-Def 1280x720, 121 frames (~5 seconds @ 24fps).
-    // This allows for complex camera movements and rich cinematic detail.
+    // txt2vid: LTX-Video 0.9.6 distilled at HD resolution from user's ratio.
+    // 121 frames ≈ 5 seconds at 24 fps — cinematic length for camera moves.
     return gatewayJob('video', {
       prompt: req.finalPrompt,
       negative: ltxNeg,
-      frames: 121,  // ~5 s @ 24fps (gateway snaps to 8k+1)
+      frames: 121,
       fps: 24,
-      w: 1280,
-      h: 720,       // 16:9 Cinematic HD
+      w: vw,
+      h: vh,
+      seed: req.seed,
     }, t).catch(() => placeholderEngine.generate(req));
   },
 };
@@ -339,7 +396,9 @@ export interface GeneratePayload {
   negative?: string;
   width?: number;
   height?: number;
+  seed?: number;
   initImage?: string;
+  sourceImage?: string;
   enhance?: boolean;
   editMode?: 'img2img' | 'ipadapter' | 'controlnet-canny' | 'controlnet-depth' | 'controlnet-pose';
   enhanceMode?: 'upscale-4x' | 'face-restore' | 'face-upscale';
@@ -356,8 +415,7 @@ export function createJob(user: User, p: GeneratePayload): { jobId: string } {
     queuePos: genSemaphore.waiting,
   });
 
-  // Credits deducted upfront; refunded on failure
-  user.credits -= COSTS[p.kind] ?? 1;
+  // Local mode: no credit deduction
   db.save();
 
   void runJob(id, user, p);
@@ -436,7 +494,9 @@ async function runJob(id: string, user: User, p: GeneratePayload) {
       negative: p.negative || '',
       width,
       height,
+      seed: p.seed,
       initImage: p.initImage,
+      sourceImage: p.sourceImage,
       editMode: p.editMode,
       enhanceMode: p.enhanceMode,
     });

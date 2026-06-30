@@ -1,7 +1,7 @@
 // The Higgsfield catalog — all open-source multimodal generative models, presets,
 // and parameters. Engine field hints the local gateway (:7900) which ComfyUI workflow to use.
 
-export type GenKind = 'image' | 'video' | 'speak' | 'music' | 'edit' | 'threed' | 'vision' | 'enhance';
+export type GenKind = 'image' | 'video' | 'speak' | 'music' | 'edit' | 'threed' | 'vision' | 'enhance' | 'faceswap';
 
 export interface ModelDef {
   id: string;
@@ -467,6 +467,7 @@ export const COSTS: Record<GenKind, number> = {
   threed: 10,
   vision: 1,
   enhance: 1,
+  faceswap: 2,
 };
 
 /* ─────────────────────────── ENHANCE MODELS ───────────────────────────── */
@@ -488,8 +489,22 @@ export const ENHANCE_MODELS: ModelDef[] = [
   },
 ];
 
+/* ─────────────────────────── FACESWAP MODELS ─────────────────────────── */
+export const FACESWAP_MODELS: ModelDef[] = [
+  {
+    id: 'reactor-inswapper', name: 'ReActor InSwapper', kind: 'faceswap', engine: 'reactor',
+    badge: 'READY', accent: '#22c55e',
+    blurb: 'InsightFace InSwapper 128 — real-time face swap via ReActor. Upload source face + target image.',
+  },
+  {
+    id: 'reactor-gfpgan', name: 'ReActor + GFPGAN', kind: 'faceswap', engine: 'reactor',
+    badge: 'PREMIUM', accent: '#a855f7',
+    blurb: 'Face swap + GFPGAN face restoration — best quality, fixes lighting differences.',
+  },
+];
+
 /* ─────────────────────────── ALL MODELS ───────────────────────────────── */
 export const ALL_MODELS: ModelDef[] = [
   ...IMAGE_MODELS, ...VIDEO_MODELS, ...SPEAK_MODELS,
-  ...MUSIC_MODELS, ...EDIT_MODELS, ...THREED_MODELS, ...VISION_MODELS, ...ENHANCE_MODELS,
+  ...MUSIC_MODELS, ...EDIT_MODELS, ...THREED_MODELS, ...VISION_MODELS, ...ENHANCE_MODELS, ...FACESWAP_MODELS,
 ];

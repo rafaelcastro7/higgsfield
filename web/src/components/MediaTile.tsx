@@ -6,12 +6,14 @@ import { cn } from '@/lib/utils';
 import { mediaType } from '@/lib/media';
 
 const KIND_BADGE: Partial<Record<GenKind, string>> = {
-  video:  'VIDEO',
-  speak:  'VOICE',
-  music:  'AUDIO',
-  threed: '3D',
-  vision: 'VISION',
-  edit:   'EDIT',
+  video:    'VIDEO',
+  speak:    'VOICE',
+  music:    'AUDIO',
+  threed:   '3D',
+  vision:   'VISION',
+  edit:     'EDIT',
+  faceswap: 'SWAP',
+  enhance:  'ENHANCE',
 };
 
 export function MediaTile({

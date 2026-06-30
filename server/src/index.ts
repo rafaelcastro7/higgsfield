@@ -1,7 +1,7 @@
 import express, { type Request, type Response, type NextFunction } from 'express';
 import cors from 'cors';
 import { timingSafeEqual } from 'node:crypto';
-import { config, COSTS } from './config.js';
+import { config } from './config.js';
 import { db, type Asset } from './db.js';
 import { hashPassword, verifyPassword, newToken, currentUser, publicUser } from './auth.js';
 import { createJob, getJob, pickEngine, genStats, type GeneratePayload } from './engines.js';
@@ -123,13 +123,15 @@ app.post('/api/generate', h(async (req, res) => {
   const user = requireAuth(req, res);
   if (!user) return;
   const body = req.body as GeneratePayload;
-  const VALID_KINDS = ['image', 'video', 'speak', 'music', 'edit', 'threed', 'vision', 'enhance'];
+  const VALID_KINDS = ['image', 'video', 'speak', 'music', 'edit', 'threed', 'vision', 'enhance', 'faceswap'];
   if (!VALID_KINDS.includes(body.kind))
     return res.status(400).json({ error: 'Invalid kind' });
   if (body.kind === 'speak' && !body.initImage)
     return res.status(400).json({ error: 'Speak requires an avatar image' });
   if (body.kind === 'vision' && !body.initImage)
     return res.status(400).json({ error: 'Vision requires an uploaded image' });
+  if (body.kind === 'faceswap' && (!body.initImage || !body.sourceImage))
+    return res.status(400).json({ error: 'Faceswap requires both target image (initImage) and source face (sourceImage)' });
   const VALID_EDIT_MODES = ['img2img', 'ipadapter', 'controlnet-canny', 'controlnet-depth', 'controlnet-pose'];
   if (body.editMode && !VALID_EDIT_MODES.includes(body.editMode))
     return res.status(400).json({ error: `Invalid editMode "${body.editMode}"` });
@@ -140,9 +142,6 @@ app.post('/api/generate', h(async (req, res) => {
     return res.status(400).json({ error: 'Enhance requires an uploaded image' });
   if (body.kind !== 'enhance' && !body.prompt?.trim() && !body.presetPrompt)
     return res.status(400).json({ error: 'Prompt or preset required' });
-
-  const cost = COSTS[body.kind] ?? 1;
-  if (user.credits < cost) return res.status(402).json({ error: `Not enough credits (need ${cost})` });
 
   const { jobId } = createJob(user, body);
   res.json({ jobId });
@@ -213,8 +212,8 @@ app.post('/api/assets/:id/like', h(async (req, res) => {
 // this hardware. The UI shows this so users know the system auto-picks the
 // optimal local model regardless of the cosmetic catalog choice.
 app.get('/api/models', h(async (_req, res) => {
-  const kinds: Array<'image'|'video'|'speak'|'music'|'edit'|'threed'|'vision'|'enhance'> =
-    ['image', 'video', 'speak', 'music', 'edit', 'threed', 'vision', 'enhance'];
+  const kinds: Array<'image'|'video'|'speak'|'music'|'edit'|'threed'|'vision'|'enhance'|'faceswap'> =
+    ['image', 'video', 'speak', 'music', 'edit', 'threed', 'vision', 'enhance', 'faceswap'];
   const routing = Object.fromEntries(
     kinds.map((k) => {
       const r = resolveModel(k);

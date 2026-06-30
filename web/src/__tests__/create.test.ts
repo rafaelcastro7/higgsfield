@@ -78,6 +78,35 @@ describe('canGenerateCreateTab', () => {
     })).toBe(true);
   });
 
+  it('requires both target and source upload for faceswap', () => {
+    expect(canGenerateCreateTab({
+      tab: 'faceswap',
+      busy: false,
+      prompt: '',
+      hasPreset: false,
+      hasUpload: false,
+      hasSourceUpload: false,
+    })).toBe(false);
+
+    expect(canGenerateCreateTab({
+      tab: 'faceswap',
+      busy: false,
+      prompt: '',
+      hasPreset: false,
+      hasUpload: true,
+      hasSourceUpload: false,
+    })).toBe(false);
+
+    expect(canGenerateCreateTab({
+      tab: 'faceswap',
+      busy: false,
+      prompt: '',
+      hasPreset: false,
+      hasUpload: true,
+      hasSourceUpload: true,
+    })).toBe(true);
+  });
+
   it('allows threed from text alone or optional upload', () => {
     expect(canGenerateCreateTab({
       tab: 'threed',
@@ -106,6 +135,7 @@ describe('upload requirements', () => {
     expect(showsUpload('video')).toBe(true);
     expect(showsUpload('enhance')).toBe(true);
     expect(showsUpload('threed')).toBe(true);
+    expect(showsUpload('faceswap')).toBe(true);
   });
 
   it('requires uploads only for image-dependent flows', () => {
@@ -115,5 +145,6 @@ describe('upload requirements', () => {
     expect(requiresUpload('enhance')).toBe(true);
     expect(requiresUpload('video')).toBe(false);
     expect(requiresUpload('threed')).toBe(false);
+    expect(requiresUpload('faceswap')).toBe(true);
   });
 });

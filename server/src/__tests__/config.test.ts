@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { COSTS } from '../config.js';
 
-const ALL_KINDS = ['image', 'video', 'speak', 'music', 'edit', 'threed', 'vision', 'enhance'] as const;
+const ALL_KINDS = ['image', 'video', 'speak', 'music', 'edit', 'threed', 'vision', 'enhance', 'faceswap'] as const;
 
 describe('COSTS', () => {
-  it('covers exactly 8 kinds', () => {
-    expect(Object.keys(COSTS)).toHaveLength(8);
+  it('covers exactly 9 kinds', () => {
+    expect(Object.keys(COSTS)).toHaveLength(9);
   });
 
   it.each(ALL_KINDS)('has a positive integer cost for kind "%s"', (kind) => {

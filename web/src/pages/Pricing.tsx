@@ -85,7 +85,7 @@ const TIERS: Tier[] = [
 const FAQ: { q: string; a: string }[] = [
   {
     q: 'What is a credit?',
-    a: 'Credits are spent per generation. An image costs 1 credit, a talking-avatar Speak clip costs 5, and a cinematic video costs 8.',
+    a: 'Credits are spent per generation. An image costs 1 credit, a talking-avatar Speak clip costs 3, and a cinematic video costs 8.',
   },
   {
     q: 'Do unused credits roll over?',

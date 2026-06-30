@@ -180,11 +180,13 @@ function SupercomputerStrip() {
 
 /* ------------------------- SHOWCASE STRIP ------------------------- */
 const SHOWCASE_FILTERS = [
-  { id: 'all',    label: 'All'    },
-  { id: 'image',  label: 'Images' },
-  { id: 'video',  label: 'Videos' },
-  { id: 'music',  label: 'Music'  },
-  { id: 'threed', label: '3D'     },
+  { id: 'all',      label: 'All'      },
+  { id: 'image',    label: 'Images'   },
+  { id: 'video',    label: 'Videos'   },
+  { id: 'music',    label: 'Music'    },
+  { id: 'threed',   label: '3D'       },
+  { id: 'faceswap', label: 'FaceSwap' },
+  { id: 'enhance',  label: 'Enhance'  },
 ];
 
 function ShowcaseStrip() {
@@ -211,6 +213,8 @@ function ShowcaseStrip() {
     if (filter === 'video') return a.kind === 'video' || a.kind === 'speak';
     if (filter === 'music') return a.kind === 'music';
     if (filter === 'threed') return a.kind === 'threed';
+    if (filter === 'faceswap') return a.kind === 'faceswap';
+    if (filter === 'enhance') return a.kind === 'enhance';
     return true;
   });
 

@@ -51,24 +51,28 @@ function CommunityHero({ onShare, totalItems }: { onShare: () => void; totalItem
   );
 }
 
-type Filter = 'all' | 'image' | 'video' | 'audio' | 'threed' | 'vision';
+type Filter = 'all' | 'image' | 'video' | 'audio' | 'threed' | 'vision' | 'faceswap' | 'enhance';
 
 const FILTERS: { id: Filter; label: string }[] = [
-  { id: 'all',    label: 'All'    },
-  { id: 'image',  label: 'Images' },
-  { id: 'video',  label: 'Video'  },
-  { id: 'audio',  label: 'Audio'  },
-  { id: 'threed', label: '3D'     },
-  { id: 'vision', label: 'Vision' },
+  { id: 'all',      label: 'All'      },
+  { id: 'image',    label: 'Images'   },
+  { id: 'video',    label: 'Video'    },
+  { id: 'audio',    label: 'Audio'    },
+  { id: 'threed',   label: '3D'       },
+  { id: 'vision',   label: 'Vision'   },
+  { id: 'faceswap', label: 'FaceSwap' },
+  { id: 'enhance',  label: 'Enhance'  },
 ];
 
 function matchesFilter(a: Asset, f: Filter): boolean {
-  if (f === 'all')    return true;
-  if (f === 'image')  return a.kind === 'image' || a.kind === 'edit';
-  if (f === 'video')  return a.kind === 'video' || a.kind === 'speak';
-  if (f === 'audio')  return a.kind === 'music';
-  if (f === 'threed') return a.kind === 'threed';
-  return a.kind === 'vision';
+  if (f === 'all')      return true;
+  if (f === 'image')    return a.kind === 'image' || a.kind === 'edit';
+  if (f === 'video')    return a.kind === 'video' || a.kind === 'speak';
+  if (f === 'audio')    return a.kind === 'music';
+  if (f === 'threed')   return a.kind === 'threed';
+  if (f === 'vision')   return a.kind === 'vision';
+  if (f === 'faceswap') return a.kind === 'faceswap';
+  return a.kind === 'enhance';
 }
 
 export default function Explore() {

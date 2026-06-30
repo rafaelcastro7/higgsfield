@@ -5,14 +5,14 @@
 import { describe, it, expect } from 'vitest';
 import {
   IMAGE_MODELS, VIDEO_MODELS, SPEAK_MODELS, MUSIC_MODELS,
-  EDIT_MODELS, THREED_MODELS, VISION_MODELS, ENHANCE_MODELS, ALL_MODELS,
+  EDIT_MODELS, THREED_MODELS, VISION_MODELS, ENHANCE_MODELS, FACESWAP_MODELS, ALL_MODELS,
   SOUL_PRESETS, MOTION_PRESETS, VIRAL_PRESETS, MUSIC_PRESETS,
   EDIT_PRESETS, THREED_PRESETS, VISION_PRESETS,
   COSTS,
   type GenKind,
 } from '@/data/catalog';
 
-const ALL_KINDS: GenKind[] = ['image', 'video', 'speak', 'music', 'edit', 'threed', 'vision', 'enhance'];
+const ALL_KINDS: GenKind[] = ['image', 'video', 'speak', 'music', 'edit', 'threed', 'vision', 'enhance', 'faceswap'];
 
 // ─── Model counts ─────────────────────────────────────────────────────────────
 
@@ -29,11 +29,11 @@ describe('model arrays', () => {
     expect(arr.length).toBeGreaterThanOrEqual(min);
   });
 
-  it('ALL_MODELS is the union of all 8 arrays', () => {
+  it('ALL_MODELS is the union of all model arrays', () => {
     const totalExpected =
       IMAGE_MODELS.length + VIDEO_MODELS.length + SPEAK_MODELS.length +
       MUSIC_MODELS.length + EDIT_MODELS.length + THREED_MODELS.length +
-      VISION_MODELS.length + ENHANCE_MODELS.length;
+      VISION_MODELS.length + ENHANCE_MODELS.length + FACESWAP_MODELS.length;
     expect(ALL_MODELS.length).toBe(totalExpected);
   });
 });
@@ -79,11 +79,14 @@ describe('model kind assignment', () => {
   it('every VISION_MODELS entry has kind "vision"', () => {
     for (const m of VISION_MODELS) expect(m.kind).toBe('vision');
   });
+  it('every FACESWAP_MODELS entry has kind "faceswap"', () => {
+    for (const m of FACESWAP_MODELS) expect(m.kind).toBe('faceswap');
+  });
   it('every ENHANCE_MODELS entry has kind "enhance"', () => {
     for (const m of ENHANCE_MODELS) expect(m.kind).toBe('enhance');
   });
 
-  it('ALL_MODELS covers all 8 kinds', () => {
+  it('ALL_MODELS covers all 9 kinds', () => {
     const kinds = new Set(ALL_MODELS.map((m) => m.kind));
     for (const k of ALL_KINDS) expect(kinds.has(k)).toBe(true);
   });
@@ -151,7 +154,7 @@ describe('presets', () => {
 // ─── COSTS ────────────────────────────────────────────────────────────────────
 
 describe('COSTS', () => {
-  it('covers all 8 kinds', () => {
+  it('covers all 9 kinds', () => {
     for (const kind of ALL_KINDS) {
       expect(COSTS[kind]).toBeGreaterThan(0);
     }
