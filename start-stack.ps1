@@ -1,4 +1,4 @@
-﻿# Higgsfield Clone - Stack launcher with dependency health-checks.
+# Higgsfield Clone - Stack launcher with dependency health-checks.
 # Every service waits for the previous one to be healthy before starting the next.
 #
 # Usage:
@@ -123,14 +123,14 @@ npm run dev
   }
 }
 
-# -- 4. Vite web :5173 ---------------------------------------------------------
+# -- 4. Vite web :5175 ---------------------------------------------------------
 if (-not $SkipFrontend) {
-  if (Test-PortListening 5173) {
-    Write-Host "[skip] Web already on :5173" -ForegroundColor DarkGray
+  if (Test-PortListening 5175) {
+    Write-Host "[skip] Web already on :5175" -ForegroundColor DarkGray
   } else {
     $webCmd = "`$env:NODE_OPTIONS='--max-old-space-size=$NodeMemMB'; npm run dev"
-    $null = Start-Svc "Web :5173" "$root\web" $webCmd
-    if (-not (Wait-Port 5173 "Web" 30)) {
+    $null = Start-Svc "Web :5175" "$root\web" $webCmd
+    if (-not (Wait-Port 5175 "Web" 30)) {
       Write-Host "[warn] Vite dev server slow to start - continue anyway" -ForegroundColor Yellow
     }
   }
@@ -139,7 +139,7 @@ if (-not $SkipFrontend) {
 # -- Summary -------------------------------------------------------------------
 Write-Host ""
 Write-Host "Stack ready." -ForegroundColor Green
-Write-Host "  App       : http://localhost:5173" -ForegroundColor Cyan
+Write-Host "  App       : http://localhost:5175" -ForegroundColor Cyan
 Write-Host "  Health    : http://localhost:8787/api/health  (shows live cpuPct)" -ForegroundColor DarkGray
 Write-Host "  Engine    : $engine  |  Max jobs: $MaxJobs  |  CPU cap: ${MaxCpuPct}%"   -ForegroundColor DarkGray
 Write-Host ""

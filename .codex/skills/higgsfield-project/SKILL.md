@@ -1,40 +1,27 @@
----
-name: higgsfield-project
-description: Use when working inside the Higgsfield local clone to load the unified project context, quality gates, E2E modes, deployment contract, and repo-specific safety rules before auditing, fixing, testing, or deploying.
----
+# Higgsfield Project - Agentic MoA Skills
 
-# Higgsfield Project Skill
+Este skill context ha sido desarrollado y actualizado para orquestar un Enjambre Adversario (Mixture of Agents) en el ecosistema local de Higgsfield.
 
-Use this skill when the task mentions Higgsfield, this repository, project audit,
-E2E verification, deploy readiness, generated media, or local generation.
+## Arquitectura del Enjambre Adversario
 
-## Required Context
+Cuando se audite o se programe en Higgsfield, no confíes en un solo modelo. Utiliza la arquitectura MoA configurada en el orquestador:
 
-Before changing code, read these files from the repo root:
+1. **qwen2.5-coder:7b (El Arquitecto)**
+   - **Rol:** Diseñador inicial de soluciones de código y parches de escalabilidad.
+   - **Fuerza:** Alto throughput para lectura de archivos grandes y scaffolding de TypeScript.
 
-1. `PROJECT_CONTEXT.md`
-2. `AGENTS.md`
-3. `README.md`
+2. **gemma4-think:latest (El Crítico Adversario)**
+   - **Rol:** Red neuronal de escrutinio despiadado. Su función es romper los supuestos del Arquitecto.
+   - **Fuerza:** Capacidad de razonamiento profundo (deep reasoning). Especialista en cuellos de botella de VRAM, concurrencia de Node.js, fallos de race conditions (media.ts) y single-node locking.
 
-Treat `PROJECT_CONTEXT.md` as the source of truth. If another document conflicts
-with it, update the stale document instead of copying the conflict forward.
+3. **ornith-9b:latest (El Ingeniero Ejecutor)**
+   - **Rol:** Integrador final. Toma las demandas implacables del Crítico y redacta el código estricto y limpio listo para inyección.
+   - **Fuerza:** Alta precisión en generación de sintaxis y adaptación al ecosistema local de la Agencia.
 
-## Standard Workflow
+## Mandatos del Repositorio
 
-1. Run `git status --short` and preserve unrelated dirty work.
-2. Inspect the relevant source and tests before editing.
-3. Prefer deterministic placeholder-mode validation.
-4. Run `npm run ci` for broad changes.
-5. Run root, server, and web `npm audit --audit-level=moderate` after dependency
-   changes or audit work.
-6. Use `npm run e2e:headed` for visible browser checks.
-7. Use `E2E_LIVE=1` only when the local stack is already running and live GPU
-   behavior must be checked.
+- **Calidad Cloud-Native:** Toda funcionalidad nueva debe igualar el estándar de SaaS (Runway/Midjourney).
+- **Resiliencia Local:** Los scripts deben manejar gracefully los cuellos de botella de VRAM de la GPU (GTX 1070, 8GB) usando el Job Queue persistente propuesto en el `HERMES_AUDIT_REPORT.md`.
+- **Evolución Continua:** El script `hermes_adversarial_moa.py` gestiona la iteración autónoma del enjambre.
 
-## Do Not
-
-- Do not delete `reference/` or root JPEG captures without explicit permission.
-- Do not revert unrelated user work.
-- Do not make CI depend on a GPU or external local services.
-- Do not mark deployment complete unless a remote exists and the Vercel secrets
-  are configured in GitHub.
+Al invocar herramientas sobre este repositorio, asume que el enjambre adversario está auditando en background. Las revisiones de PRs y los refactors de código masivos DEBEN pasar por el filtro de `gemma4-think`.

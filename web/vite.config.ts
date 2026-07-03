@@ -10,7 +10,7 @@ export default defineConfig({
     alias: { '@': path.resolve(__dirname, './src') },
   },
   server: {
-    port: 5173,
+    port: 5175,
     proxy: {
       // Backend API (Express) — pluggable generation lives here
       '/api': { target: apiTarget, changeOrigin: true },

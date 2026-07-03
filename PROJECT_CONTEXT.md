@@ -24,11 +24,17 @@ reference/ captured source-site material; do not delete casually
 
 Default local ports:
 
-- Web: `http://localhost:5173`
+- Web: `http://localhost:5175`
 - API: `http://localhost:8787`
 - Generation gateway: `http://localhost:7900`
 - ComfyUI: `http://localhost:8188`
 - Ollama: `http://localhost:11434`
+
+## ⚠️ Hardware Limitations & Bottlenecks (GTX 1070 8GB)
+- **HTTP 502 / CPU 100% Bottleneck**: When running the Adversarial Swarm (Ollama offloading to CPU/RAM) alongside ComfyUI, the CPU spikes to 100%. The BFF (`engines.ts`) detects this and trips the `watermark=80%` failsafe, blocking new rendering jobs and causing `HTTP 502` timeouts in the Vite UI.
+- **Optimization Strategy**: 
+  - The Swarm Orchestrator process must be downgraded to `BELOW_NORMAL_PRIORITY_CLASS` (0x00004000) at the OS level so the BFF and ComfyUI take precedence for CPU scheduling.
+  - The Swarm interval has been increased to 30s to allow "breathing room" for video renders to queue successfully.
 
 ## Engine Modes
 
