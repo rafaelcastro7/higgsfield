@@ -9,7 +9,16 @@ import { placeholderSvg, placeholderWaveform, placeholder3D, placeholderVision }
 import { enhancePrompt } from './ollama.js';
 import { runSpeak } from './speak.js';
 import { randomUUID } from 'node:crypto';
-import { cpus } from 'node:os';
+import { cpus, setPriority, constants } from 'node:os';
+
+try {
+  // EXTREME LOCAL OPTIMIZATION: Downgrade BFF CPU priority so ComfyUI/GPU tasks 
+  // don't get starved by Node.js event loop overhead when CPU hits 100%.
+  setPriority(constants.priority.PRIORITY_BELOW_NORMAL);
+  console.log('[optimization] BFF process priority downgraded (VRAM/CPU-aware mode)');
+} catch {
+  // Ignore if OS doesn't support it
+}
 
 // ── CPU usage monitor ────────────────────────────────────────────────────────
 // Measures real CPU utilisation (delta between samples) so the health endpoint
